@@ -125,12 +125,12 @@ export async function acceptPlan(c: Ctx, planId: string, expectedVersion: number
   return tasks.map(t => t.id)
 }
 
-export async function addTask(c: Ctx, title: string): Promise<string> {
+export async function addTask(c: Ctx, title: string, madeBy?: string): Promise<string> {
   person(c)
   projectOf(c.state)
   const t = cleanTitle(title, 'The task title')
-  const task = fresh(c, c.env.id('task'), 'task', { title: t, status: 'todo', order: nextOrder(c) })
-  await record(c.state, c.env, label(c.actor), 'task.added', `Added “${t}” by hand`, [put(task)])
+  const task = fresh(c, c.env.id('task'), 'task', { title: t, status: 'todo', order: nextOrder(c), ...(madeBy && { madeBy }) })
+  await record(c.state, c.env, label(c.actor), 'task.added', madeBy ? `Added “${t}” with ${madeBy}` : `Added “${t}” by hand`, [put(task)])
   return task.id
 }
 
@@ -167,7 +167,7 @@ async function runRules(c: Ctx, task: TaskObject): Promise<number> {
     // Reopening and finishing the same task again is not a new reason to run.
     if (before.length >= r.data.limit || before.some(x => x.data.causeTaskId === task.id)) continue
     const title = cleanTitle(r.data.addTitle.replaceAll('{task}', task.data.title).slice(0, LIMITS.title))
-    const made = fresh(c, c.env.id('task'), 'task', { title, status: 'todo', order: nextOrder(c) })
+    const made = fresh(c, c.env.id('task'), 'task', { title, status: 'todo', order: nextOrder(c), madeBy: 'Pulse' })
     const run = fresh(c, c.env.id('run'), 'run', { ruleId: r.id, causeTaskId: task.id, taskId: made.id, state: 'done' })
     await record(c.state, c.env, `rule:${r.id}`, 'pulse.ran', `Pulse added “${title}”`, [put(made), put(run)])
     ran++

@@ -2,11 +2,11 @@
 
 Turn a conversation into finished work, and keep every task tied to the words it came from.
 
-Version 0.4.0 covers nine of the 144 applications in the Genesis master specification: Home, HERO, Tasks, Projects, Atlas, Pulse, Backup, Identity and Organization Manager. The rest do not exist yet. `npm run nerve` lists what is done and what comes next.
+Version 0.5.0 covers eleven of the 144 applications in the Genesis master specification: Home, HERO, Tasks, Projects, Atlas, Pulse, Forge, Marketplace, Backup, Identity and Organization Manager. The rest do not exist yet. `npm run nerve` lists what is done and what comes next.
 
 ## Use it on Windows
 
-Unzip `Genesis-0.4.0-windows-x64.zip` and double-click **Install Genesis**, or **Start Genesis** to run it without installing. Nothing else is needed.
+Unzip `Genesis-0.5.0-windows-x64.zip` and double-click **Install Genesis**, or **Start Genesis** to run it without installing. Nothing else is needed.
 
 ## Work on it
 
@@ -32,6 +32,7 @@ npm run nerve        # what is done, what is next, what is unverified
 | `packages/kernel` | Commands, history, replay and who may do what |
 | `packages/identity` | Roles, and what each may do |
 | `packages/hero` | Reading conversations, offline planning rules and checks, plans and reviews pasted in by hand |
+| `packages/forge` | Checklist apps described as data: checking, revisions, permissions |
 | `packages/atlas` | Tracing a task to its source |
 | `packages/transfer` | Export, inspection and restore |
 | `packages/storage` | SQLite, IndexedDB and in-memory storage behind one interface |

@@ -59,8 +59,8 @@ textarea { resize: vertical; line-height: 1.45; display: block }
 summary { cursor: pointer; padding: 10px 0; font-weight: 550 }
 
 .shell { display: grid; grid-template-columns: 92px minmax(0, 1fr); min-height: 100dvh }
-.dock { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 6px; padding: 16px 8px; background: var(--dock); color: #d9d6ee }
-.dock button { flex-direction: column; gap: 2px; min-height: 64px; padding: 6px 2px; border: 0; background: none; color: inherit; font-size: .94rem }
+.dock { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 6px; padding: 16px 8px; background: var(--dock); color: #d9d6ee; overflow-y: auto }
+.dock button { flex-direction: column; gap: 2px; min-height: 60px; flex: none; padding: 6px 2px; border: 0; background: none; color: inherit; font-size: .94rem }
 .dock button[aria-current] { background: #302c57; color: #ffdf9e }
 .dock button:focus-visible { outline-color: #ffdf9e }
 main { padding: 24px clamp(16px, 4vw, 56px) 32px; display: flex; flex-direction: column; gap: 24px; max-width: 1320px; width: 100% }
@@ -192,6 +192,7 @@ dialog.side { margin: 0 0 0 auto; height: 100dvh; max-height: none; border-radiu
 @media (max-width: 820px) {
   .shell { display: block }
   .dock { position: fixed; inset: auto 0 0; top: auto; height: auto; flex-direction: row; gap: 2px; padding: 4px 4px max(4px, env(safe-area-inset-bottom)); z-index: 4 }
+  .dock button.wide { display: none } .launch { display: grid !important }
   .dock button { flex: 1 1 0; min-height: 56px; border-radius: 10px; font-size: .84rem; font-stretch: 80%; white-space: nowrap; overflow-wrap: normal }
   main { padding: 16px 16px 92px; gap: 18px; min-height: 100dvh }
   .welcome { align-content: start !important; padding-top: 4vh }
@@ -233,3 +234,18 @@ dialog.side { margin: 0 0 0 auto; height: 100dvh; max-height: none; border-radiu
 .divider::before { content: ''; width: 4px; height: 56px; border-radius: 2px; background: var(--soft) }
 .divider:hover::before, .divider:focus-visible::before { background: var(--light) }
 [data-chosen] { box-shadow: inset 3px 0 var(--light) }
+
+.apps, .apps > div { display: grid; gap: 14px; align-content: start } .apps { gap: 24px !important }
+.launch { display: none; gap: 2px } .launch button { width: 100%; justify-content: flex-start; min-height: 60px; gap: 14px; font-weight: 400; background: var(--field); border: 0; text-align: start }
+.grants { display: grid; gap: 8px } .grants li { display: grid; grid-template-columns: 24px 1fr; gap: 10px } .grants .icon { color: var(--light) }
+.appview { display: grid; gap: 20px } .appview > section { display: grid; gap: 8px } .appview ul { display: grid; gap: 6px }
+.tickline { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; padding: 9px 0; cursor: pointer } .tickline input { width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--act) }
+.forge { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px } .forge > div { display: grid; gap: 14px; align-content: start }
+.screen { background: var(--field); border-radius: 14px; padding: 20px 22px; display: grid; gap: 14px; border: 1px solid var(--line) }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+.form { display: grid; gap: 14px } .block { display: grid; gap: 8px; justify-items: start; border-inline-start: 3px solid var(--line); padding-inline-start: 14px } .block ul { display: grid; gap: 8px; width: 100% }
+.line { display: flex; gap: 6px; width: 100% } .line input { flex: 1; min-width: 0 } .line select { flex: none } .strong { font-weight: 600 }
+.problems { display: grid; gap: 6px; border-inline-start: 3px solid var(--bad); padding-inline-start: 14px } .problems ul { display: grid; gap: 4px; list-style: none }
+.revision { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px }
+@container pane (max-width: 720px) { .forge { grid-template-columns: minmax(0, 1fr) } }
+.apps > .heading { display: flex } .appview, .apps > .rows, .apps > div > .rows { max-width: 820px }

@@ -11,6 +11,8 @@ import { Board } from './views/board.tsx'
 import { Atlas } from './views/atlas.tsx'
 import { Copies } from './views/copies.tsx'
 import { SignIn } from './views/signin.tsx'
+import { Apps, LAUNCH } from './views/apps.tsx'
+import { Forge } from './views/forge.tsx'
 import { WorkspaceView } from './views/workspace.tsx'
 
 import { Divider, PaneBar, useWide } from './panes.tsx'
@@ -38,8 +40,10 @@ export interface Shell {
 }
 
 const DOCK: { app: AppName; name: string }[] = [
-  { app: 'home', name: 'Home' }, { app: 'hero', name: 'HERO' }, { app: 'board', name: 'Board' }, { app: 'atlas', name: 'Atlas' }, { app: 'copies', name: 'Copies' }, { app: 'workspace', name: 'Workspace' },
+  { app: 'home', name: 'Home' }, { app: 'hero', name: 'HERO' }, { app: 'board', name: 'Board' }, { app: 'atlas', name: 'Atlas' }, { app: 'apps', name: 'Apps' }, { app: 'forge', name: 'FORGE' }, { app: 'copies', name: 'Copies' }, { app: 'workspace', name: 'Workspace' },
 ]
+/** On a phone these open from Apps. */
+const MORE = new Set(LAUNCH.map(l => l.app))
 const NAMES = Object.fromEntries([...DOCK.map(d => [d.app, d.name]), ['collect', 'Collect']]) as Record<AppName, string>
 const SCOPED: (AppName | null)[] = ['hero', 'board', 'atlas']
 const fromHash = (): AppName | null => { const h = location.hash.slice(1) as AppName; return APPS.includes(h) ? h : null }
@@ -251,7 +255,7 @@ export function App({ client }: { client: Client }) {
   const view = (which: AppName, s: Shell) => SCOPED.includes(which) && !wanted ? <NoProject shell={s} /> : SCOPED.includes(which) && !s.project ? <p class="quiet" aria-busy="true">Opening the project…</p>
     : which === 'home' ? <Home shell={s} /> : which === 'collect' ? <Collect shell={s} />
       : which === 'hero' ? <Hero key={`${profile!.id}${wanted}`} shell={s} /> : which === 'board' ? <Board shell={s} />
-        : which === 'atlas' ? <Atlas shell={s} /> : which === 'copies' ? <Copies key={profile!.id} shell={s} /> : <WorkspaceView key={profile!.id} shell={s} />
+        : which === 'atlas' ? <Atlas shell={s} /> : which === 'apps' ? <Apps key={profile!.id} shell={s} /> : which === 'forge' ? <Forge key={profile!.id} shell={s} /> : which === 'copies' ? <Copies key={profile!.id} shell={s} /> : <WorkspaceView key={profile!.id} shell={s} />
   /** Inside a pane, opening an app replaces that pane, unless the other pane already shows it. */
   const inPane = (mine: 'app' | 'beside'): Shell => ({ ...shell, go: ask => go(now => {
     const { app: to, ...rest } = typeof ask === 'function' ? ask(now) : ask
@@ -263,7 +267,7 @@ export function App({ client }: { client: Client }) {
       <a class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById('content')?.focus() }}>Skip to content</a>
       <nav class="dock" aria-label="Apps">
         {DOCK.map(d => (
-          <button key={d.app} type="button" aria-current={[app, second].some(a => a === d.app || (a === 'collect' && d.app === 'home')) ? 'page' : undefined} onClick={() => go({ app: d.app })}>
+          <button key={d.app} type="button" class={MORE.has(d.app) ? 'wide' : undefined} aria-current={[app, second].some(a => a === d.app || (a === 'collect' && d.app === 'home') || (!wide && d.app === 'apps' && a !== null && MORE.has(a))) ? 'page' : undefined} onClick={() => go({ app: d.app, ...(d.app === app && { installId: null, draftId: null }) })}>
             <Icon name={d.app} /><span>{d.name}</span>
           </button>
         ))}

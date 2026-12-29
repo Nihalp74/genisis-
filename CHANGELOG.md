@@ -2,6 +2,18 @@
 
 Every change to the software gets a new version here, in `package.json` and on screen.
 
+## 0.5.0
+
+29 December 2026. Make, install and use your own checklist apps.
+
+- FORGE: make a checklist app in a form or as source, see every problem as you type, try it in a preview, and go back to any earlier revision.
+- Apps: a catalog for this workspace. Before installing, you see what the app may do. Updates ask again. Removing an app deletes what was filled in.
+- Two apps come with Genesis: Weekly review and Before you share.
+- Apps hold no code, and can be saved to a file or opened from one.
+- Tasks say when an app or Pulse added them. Before, those from Pulse were shown as added by hand.
+- On a phone, Copies and Workspace open from Apps.
+- Project copies saved by 0.5.0 cannot be opened by earlier versions.
+
 ## 0.4.0
 
 29 December 2026. Two apps side by side.

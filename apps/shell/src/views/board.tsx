@@ -36,7 +36,9 @@ export function Board({ shell }: { shell: Shell }) {
   )
 }
 
-const Origin = ({ trace }: { trace: Trace | undefined }) => <span class="origin">{trace?.source ? <><b>{trace.source.passage.speaker ?? trace.source.title}</b> {trace.plan?.item.quote || trace.source.passage.text}</> : trace?.plan ? 'From a plan, with no message named' : 'Added by hand'}</span>
+/** Tasks Pulse added before 0.5.0 do not say so themselves, but its record of runs does. */
+const maker = (p: Shell['project'], t: TaskObject) => t.data.madeBy ?? (p?.runs.some(r => r.data.taskId === t.id) ? 'Pulse' : undefined)
+const Origin = ({ trace, by }: { trace: Trace | undefined; by: string | undefined }) => <span class="origin">{trace?.source ? <><b>{trace.source.passage.speaker ?? trace.source.title}</b> {trace.plan?.item.quote || trace.source.passage.text}</> : trace?.plan ? 'From a plan, with no message named' : by ? `Added by ${by}` : 'Added by hand'}</span>
 
 function List({ shell, traces, show }: { shell: Shell; traces: Map<string, Trace>; show(id: string): void }) {
   return (
@@ -44,7 +46,7 @@ function List({ shell, traces, show }: { shell: Shell; traces: Map<string, Trace
       {shell.project!.tasks.map(t => (
         <li key={t.id} data-status={t.data.status} data-chosen={shell.split && shell.capsule.taskId === t.id ? '' : undefined}>
           <button type="button" class="tick" disabled={shell.busy || shell.offline || !shell.canWrite} aria-label={t.data.status === 'done' ? `Reopen ${t.data.title}` : `Mark ${t.data.title} done`} onClick={() => move(shell, t, t.data.status === 'done' ? 'todo' : 'done')}><Icon name="check" /></button>
-          <button type="button" class="open" onClick={() => show(t.id)}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} /></button>
+          <button type="button" class="open" onClick={() => show(t.id)}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} by={maker(shell.project, t)} /></button>
           <span class="state">{STATUS[t.data.status]}</span>
         </li>
       ))}
@@ -67,7 +69,7 @@ function Kanban({ shell, traces, show }: { shell: Shell; traces: Map<string, Tra
             <h2>{STATUS[s]} <span>{mine.length}</span></h2>
             {mine.map(t => (
               <article key={t.id} data-chosen={shell.split && shell.capsule.taskId === t.id ? '' : undefined} draggable={!off} onDragStart={e => e.dataTransfer?.setData('text/plain', t.id)}>
-                <button type="button" class="open" onClick={() => show(t.id)}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} /></button>
+                <button type="button" class="open" onClick={() => show(t.id)}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} by={maker(shell.project, t)} /></button>
                 <p class="moves">{TASK_STATUSES.filter(x => x !== s).map(x => <button key={x} type="button" disabled={off} aria-label={`Move ${t.data.title} to ${STATUS[x]}`} onClick={() => move(shell, t, x)}>{STATUS[x]}</button>)}</p>
               </article>
             ))}
@@ -105,7 +107,7 @@ function TaskPanel({ shell, close, task, trace }: { shell: Shell; close(): void;
         <blockquote class="source">{trace.source.passage.speaker && <b>{trace.source.passage.speaker}</b>} {trace.source.passage.text}</blockquote>
         <p class="quiet">{trace.source.kind === 'note' ? 'Line' : 'Message'} {trace.source.position} of “{trace.source.title}”{trace.source.passage.sentAt && `, sent ${trace.source.passage.sentAt}`}. {trace.source.gone && 'The note has changed since, and these words are no longer in it. '}{trace.plan && `${trace.plan.item.reason.replace(/\.$/, '')}.`}</p>
         <button type="button" onClick={() => { if (shell.split) close(); shell.go({ app: 'atlas' }) }}>Show in Atlas</button>
-      </> : <p>{trace?.plan ? 'It was in a plan you accepted, but the plan named no message.' : 'You added this one by hand.'}</p>}
+      </> : <p>{trace?.plan ? 'It was in a plan you accepted, but the plan named no message.' : maker(shell.project, task) ? `${maker(shell.project, task)} added this one.` : 'It was added by hand.'}</p>}
       {trace && trace.links.length > 0 && <><h2>Also tied to</h2>{trace.links.map(l => <blockquote key={l.passage.id} class="source"><b>{l.passage.speaker ?? l.title}</b> {l.passage.text}</blockquote>)}</>}
       <button type="button" class="link" disabled={off} onClick={async () => { if (await shell.act('task.remove', { projectId: task.projectId, taskId: task.id, version: task.version }, 'Task removed. You can bring it back from the board.') !== undefined) close() }}>Remove this task</button>
     </Dialog>

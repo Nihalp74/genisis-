@@ -6,7 +6,7 @@ import type { AuthAction, SessionInfo } from '../client.ts'
 import { when } from '../parts.tsx'
 
 const ROLE: Record<Role, string> = { owner: 'Owner', member: 'Member', reviewer: 'Reviewer' }
-const MEANS: Record<Role, string> = { owner: 'Changes work and manages people, backups and deletion.', member: 'Changes work.', reviewer: 'Reads only.' }
+const MEANS: Record<Role, string> = { owner: 'Changes work and manages people, backups and deletion.', member: 'Changes work.', reviewer: 'Reads, and gives opinions on plans.' }
 
 export function WorkspaceView({ shell }: { shell: Shell }) {
   const { workspace: w, workspaces, act, busy, offline, say } = shell

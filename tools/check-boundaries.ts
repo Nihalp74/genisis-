@@ -2,9 +2,9 @@
 import { globSync, readFileSync } from 'node:fs'
 
 const MAY: Record<string, string[]> = {
-  contracts: [], identity: ['contracts'], storage: ['contracts', 'identity'], hero: ['contracts'], atlas: ['contracts'], kernel: ['contracts'],
-  transfer: ['contracts', 'kernel', 'storage'], host: ['contracts', 'identity', 'kernel', 'hero', 'atlas', 'transfer', 'storage'],
-  server: ['contracts', 'host', 'identity', 'storage', 'transfer'], shell: ['contracts', 'identity', 'kernel', 'hero', 'atlas', 'transfer', 'host', 'storage'],
+  contracts: [], identity: ['contracts'], storage: ['contracts', 'identity'], hero: ['contracts'], forge: ['contracts'], atlas: ['contracts'], kernel: ['contracts'],
+  transfer: ['contracts', 'kernel', 'storage'], host: ['contracts', 'identity', 'kernel', 'hero', 'atlas', 'forge', 'transfer', 'storage'],
+  server: ['contracts', 'host', 'identity', 'storage', 'transfer'], shell: ['contracts', 'identity', 'kernel', 'hero', 'atlas', 'forge', 'transfer', 'host', 'storage'],
 }
 const problems: string[] = []
 for (const f of globSync('{packages,apps}/*/src/**/*.{ts,tsx}')) {

@@ -1,3 +1,5 @@
+import { appHandlers, type AppCalls, type Handler } from './apps.ts'
+export type { AppCard, CatalogEntry, DraftCard, OpenApp } from './apps.ts'
 import {
   GenesisError, LIMITS, checkMessages, checkSource, id as checkId, int, list, oneOf, record as rec, text, TASK_STATUSES,
   type ConversationObject, type ErrorCode, type GenesisEvent, type NoteObject, type PlanObject, type ProjectExport,
@@ -22,7 +24,7 @@ export interface BackupInfo { id: string; madeAt: string; bytes: number }
 export interface Workspace extends Profile, Grant {}
 
 /** What the interface needs to put a person back where they were. Holds ids and view choices, never content rights or secrets. */
-export const APPS = ['home', 'collect', 'hero', 'board', 'atlas', 'copies', 'workspace'] as const
+export const APPS = ['home', 'collect', 'hero', 'board', 'atlas', 'apps', 'forge', 'copies', 'workspace'] as const
 export type AppName = (typeof APPS)[number]
 export interface Capsule {
   app: AppName
@@ -32,9 +34,12 @@ export interface Capsule {
   view: 'list' | 'kanban' | 'history' | 'pulse'
   projectId: string | null
   taskId: string | null
+  /** The installed app and the FORGE draft that were open. */
+  installId: string | null
+  draftId: string | null
   draft: { title: string; text: string }
 }
-export const EMPTY_CAPSULE: Capsule = { app: 'home', beside: null, split: 50, view: 'list', projectId: null, taskId: null, draft: { title: '', text: '' } }
+export const EMPTY_CAPSULE: Capsule = { app: 'home', beside: null, split: 50, view: 'list', projectId: null, taskId: null, installId: null, draftId: null, draft: { title: '', text: '' } }
 
 export interface ProjectCard { id: string; title: string; progress: k.Progress; updatedAt: string; sample: boolean }
 export interface ProjectView {
@@ -48,7 +53,7 @@ export interface ProjectView {
 }
 
 /** Every operation the interface can ask for, with its input and result. */
-export interface Calls {
+export interface Calls extends AppCalls {
   'workspaces.list': [Record<string, never>, Workspace[]]
   'workspaces.create': [{ name: string }, Workspace]
   'workspace.rename': [{ name: string }, null]
@@ -115,6 +120,9 @@ export const NEEDS: Record<Scoped, Permission> = {
   'rule.add': 'write', 'rule.set': 'write', 'rule.remove': 'write', 'rules.stop': 'write', 'run.undo': 'write',
   'copy.export': 'export', 'copy.inspect': 'write', 'copy.restore': 'write',
   'capsule.get': 'read', 'capsule.save': 'read',
+  'forge.list': 'read', 'forge.open': 'read', 'forge.create': 'write', 'forge.save': 'write', 'forge.revert': 'write', 'forge.delete': 'write', 'forge.export': 'export',
+  'catalog.list': 'read', 'catalog.add': 'write', 'catalog.remove': 'write',
+  'apps.list': 'read', 'apps.open': 'read', 'apps.install': 'write', 'apps.remove': 'write', 'apps.save': 'write', 'apps.finish': 'write', 'apps.send': 'write',
 }
 const GRANT_MS = 60_000
 
@@ -174,10 +182,9 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
     return out
   }
 
-  interface In { store: ProfileStore; who: Principal; workspaceId: string; me: k.Actor; grant: Grant }
-  type Handler = (x: In, a: Record<string, unknown>) => Promise<unknown>
   const pid = (a: Record<string, unknown>) => checkId(a.projectId, 'Project')
   const handlers: Record<Scoped, Handler> = {
+    ...appHandlers({ env, access, open, change }),
     async 'workspace.rename'(x, a) { const n = wsName(a.name); await registry.rename(x.workspaceId, n); await access.log(x.workspaceId, x.who.name, `Renamed the workspace to ${n}`); return null },
     async 'workspace.delete'(x, a) {
       const w = (await registry.list()).find(p => p.id === x.workspaceId)
@@ -327,9 +334,12 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
       if (saved === undefined) return EMPTY_CAPSULE
       let c: Capsule
       try { c = readCapsule(rec(saved, 'Capsule')) } catch { return EMPTY_CAPSULE }
+      const has = async (key: string, id: string | null) => { const v = id && await store.getMeta(key); return Array.isArray(v) && v.some(x => x === id || x?.id === id) ? id : null }
+      c = { ...c, installId: await has('apps', c.installId), draftId: await has('forge', c.draftId) }
       // Check again what the ids point at: the project or task may be gone since the capsule was saved.
       const s = c.projectId ? await loadState(store, c.projectId) : null
-      if (!s) return { ...c, projectId: null, taskId: null, beside: null, app: c.projectId && c.app !== 'copies' && c.app !== 'workspace' ? 'home' : c.app }
+      const needs = (app: AppName | null) => app === 'hero' || app === 'board' || app === 'atlas'
+      if (!s) return { ...c, projectId: null, taskId: null, beside: c.projectId && needs(c.beside) ? null : c.beside, app: c.projectId && needs(c.app) ? 'home' : c.app }
       return c.taskId && s.objects.get(c.taskId)?.kind !== 'task' ? { ...c, taskId: null } : c
     },
     async 'capsule.save'(x, a) { const { store } = x; await store.setMeta(`capsule:${x.who.id}`, readCapsule(a)); return null },
@@ -380,6 +390,7 @@ function readCapsule(r: Record<string, unknown>): Capsule {
     view: oneOf(r.view, ['list', 'kanban', 'history', 'pulse'] as const, 'View'),
     projectId: r.projectId === null ? null : checkId(r.projectId, 'Project'),
     taskId: r.taskId === null ? null : checkId(r.taskId, 'Task'),
+    installId: r.installId == null ? null : checkId(r.installId, 'App'), draftId: r.draftId == null ? null : checkId(r.draftId, 'App'),
     draft: { title: text(d.title, 'Draft name', 1000, 0), text: text(d.text, 'Draft', LIMITS.conversationText, 0) },
   }
 }

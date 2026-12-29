@@ -2,10 +2,14 @@
   "id": "G-015",
   "phase": "Integrated release",
   "title": "Marketplace: install and remove that app from a local catalog",
-  "status": "todo",
+  "status": "done",
   "acceptance": [
     "Permissions are previewed before installing"
   ],
-  "evidence": [],
-  "reviewed": "none"
+  "evidence": [
+    "packages/host/test/apps.test.ts",
+    "apps/shell/src/views/apps.tsx",
+    "tests/e2e/loop.ts"
+  ],
+  "reviewed": "self"
 }

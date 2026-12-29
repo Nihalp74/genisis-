@@ -1,7 +1,7 @@
 /** Shared contracts. Every other package depends on this one; it depends on nothing. */
 
-/** 2 adds notes, reviews, rules, runs and removed tasks. Version 1 files still open. */
-export const SCHEMA_VERSION = 2
+/** 2 adds notes, reviews, rules, runs and removed tasks. 3 adds what made a task. Older files still open. */
+export const SCHEMA_VERSION = 3
 export const EXPORT_FORMAT = 'genesis.project'
 
 export const LIMITS = {
@@ -42,7 +42,7 @@ export interface PlanItem {
 export type PlanOrigin = 'offline-rules' | 'manual-import'
 /** conversationId names the source, which is a conversation or a note. The name is kept so version 1 plans still read. */
 export interface PlanData { /** Who made a plan that was brought in by hand, in the person's words. */ author?: string; conversationId: string; conversationVersion: number; origin: PlanOrigin; goal: string; items: PlanItem[] }
-export interface TaskData { title: string; status: TaskStatus; order: number; removed?: true }
+export interface TaskData { title: string; status: TaskStatus; order: number; removed?: true; /** The app or automation that added it. Absent when a person did, or a plan. */ madeBy?: string }
 
 export type Verdict = 'agree' | 'change' | 'drop' | 'add'
 export const VERDICTS: readonly Verdict[] = ['agree', 'change', 'drop', 'add']
@@ -267,8 +267,8 @@ export function checkObject(v: unknown, path = 'Object'): GenesisObject {
         items: list(d.items, `${path} items`, LIMITS.planItems).map((x, i) => checkPlanItem(x, `${path} item ${i + 1}`)),
       } }
     case 'task':
-      onlyKeys(d, ['title', 'status', 'order', 'removed'], path)
-      return { ...base, kind, data: { title: text(d.title, `${path} title`), status: oneOf(d.status, TASK_STATUSES, `${path} status`), order: int(d.order, `${path} order`), ...(d.removed !== undefined && { removed: onlyTrue(d.removed, `${path} removed`) }) } }
+      onlyKeys(d, ['title', 'status', 'order', 'removed', 'madeBy'], path)
+      return { ...base, kind, data: { title: text(d.title, `${path} title`), status: oneOf(d.status, TASK_STATUSES, `${path} status`), order: int(d.order, `${path} order`), ...(d.removed !== undefined && { removed: onlyTrue(d.removed, `${path} removed`) }), ...(d.madeBy !== undefined && { madeBy: text(d.madeBy, `${path} maker`, 80) }) } }
     case 'note': {
       onlyKeys(d, ['title', 'source', 'passages'], path)
       const s = record(d.source, `${path} source`)

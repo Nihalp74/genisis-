@@ -40,7 +40,7 @@ for (const engine of ['memory', 'sqlite'] as const) {
       for (const t of v.traces) assert.ok(t.source && t.plan && t.source.passage.text.includes(t.plan.item.quote), 'every task traces to the words it came from')
 
       await ask(h, p, 'task.move', { projectId, taskId: taskIds[0]!, version: 1, status: 'done' })
-      const capsule = { app: 'board' as const, beside: null, split: 50, view: 'kanban' as const, projectId, taskId: taskIds[1]!, draft: { title: '', text: 'half a thought' } }
+      const capsule = { app: 'board' as const, beside: null, split: 50, view: 'kanban' as const, projectId, taskId: taskIds[1]!, installId: null, draftId: null, draft: { title: '', text: 'half a thought' } }
       await ask(h, p, 'capsule.save', capsule)
 
       await h.close()
@@ -139,7 +139,7 @@ test('deleting needs the project name and removes content, history and capsule t
   const h = createHost(new MemoryRegistry(), 't')
   const p = await main(h)
   const { projectId } = await build(h, p)
-  await ask(h, p, 'capsule.save', { app: 'board', beside: null, split: 50, view: 'list', projectId, taskId: null, draft: { title: '', text: '' } })
+  await ask(h, p, 'capsule.save', { app: 'board', beside: null, split: 50, view: 'list', projectId, taskId: null, installId: null, draftId: null, draft: { title: '', text: '' } })
   await assert.rejects(ask(h, p, 'project.delete', { projectId, confirmTitle: 'nope' }), { code: 'invalid' })
   await ask(h, p, 'project.delete', { projectId, confirmTitle: SAMPLE_TITLE })
   assert.deepEqual(await ask(h, p, 'projects.list', {}), [])

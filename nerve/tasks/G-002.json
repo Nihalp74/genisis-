@@ -1,0 +1,15 @@
+{
+  "id": "G-002",
+  "phase": "02 IDENTITY",
+  "title": "Agent limits and profile separation for the first demonstration",
+  "status": "done",
+  "acceptance": [
+    "An agent can propose inside its grant and nothing else",
+    "One profile cannot read another through any operation tried"
+  ],
+  "evidence": [
+    "packages/kernel/test/authority.test.ts",
+    "packages/host/test/loop.test.ts"
+  ],
+  "reviewed": "self"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "G-000",
+  "phase": "00 NERVE",
+  "title": "Task records and tested session recovery",
+  "status": "done",
+  "acceptance": [
+    "Records name what is done, with evidence, and what comes next",
+    "A broken or overstated record fails the check"
+  ],
+  "evidence": [
+    "tools/nerve.ts",
+    "tools/test/nerve.test.ts"
+  ],
+  "reviewed": "self"
+}

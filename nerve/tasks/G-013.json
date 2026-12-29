@@ -1,0 +1,11 @@
+{
+  "id": "G-013",
+  "phase": "Integrated release",
+  "title": "HERO: planner and reviewer roles with visible disagreement",
+  "status": "todo",
+  "acceptance": [
+    "Import a real manually supplied plan, show disagreement and approve selected changes"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

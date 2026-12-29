@@ -1,0 +1,30 @@
+{
+  "name": "genesis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "tsc -p . && node tools/check-boundaries.ts && node tools/nerve.ts check",
+    "test": "node --disable-warning=ExperimentalWarning --test \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\" \"tools/test/*.test.ts\"",
+    "build": "node tools/build.ts",
+    "start": "node --disable-warning=ExperimentalWarning dist/server/genesis.mjs",
+    "e2e": "node --disable-warning=ExperimentalWarning tests/e2e/loop.ts",
+    "package:windows": "node tools/package-windows.ts",
+    "nerve": "node tools/nerve.ts status"
+  },
+  "devDependencies": {
+    "@fontsource-variable/anek-malayalam": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "preact": "^11.3.0",
+    "typescript": "^7.1.2"
+  }
+}

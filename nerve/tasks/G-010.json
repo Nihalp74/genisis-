@@ -1,0 +1,11 @@
+{
+  "id": "G-010",
+  "phase": "Integrated release",
+  "title": "Web OS: two apps side by side, restored from a capsule",
+  "status": "todo",
+  "acceptance": [
+    "Open two apps, rearrange them and restore a capsule after restart"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

@@ -1,0 +1,1 @@
+{"name":"@genesis/storage","version":"0.1.0","private":true,"type":"module","exports":{"./types":"./src/types.ts","./memory":"./src/memory.ts","./sqlite":"./src/sqlite.ts","./indexeddb":"./src/indexeddb.ts"}}

@@ -1,0 +1,11 @@
+{
+  "id": "G-015",
+  "phase": "Integrated release",
+  "title": "Marketplace: install and remove that app from a local catalog",
+  "status": "todo",
+  "acceptance": [
+    "Permissions are previewed before installing"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

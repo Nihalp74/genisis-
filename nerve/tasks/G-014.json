@@ -1,0 +1,11 @@
+{
+  "id": "G-014",
+  "phase": "Integrated release",
+  "title": "Development: edit, validate, preview and revert a checklist app",
+  "status": "todo",
+  "acceptance": [
+    "Edit a declarative checklist app, validate it, preview it and revert a revision"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "G-004",
+  "phase": "04 HERO",
+  "title": "Plan preview from offline rules or a plan pasted in by hand",
+  "status": "done",
+  "acceptance": [
+    "The offline planner is never described as a model",
+    "Nothing becomes a task before a person accepts it"
+  ],
+  "evidence": [
+    "packages/hero/src/rules.ts",
+    "packages/hero/test/hero.test.ts"
+  ],
+  "reviewed": "self"
+}

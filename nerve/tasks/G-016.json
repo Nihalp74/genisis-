@@ -1,0 +1,11 @@
+{
+  "id": "G-016",
+  "phase": "Integrated release",
+  "title": "Pulse: one local action on task completion",
+  "status": "todo",
+  "acceptance": [
+    "Runs once, can be undone, and future runs can be stopped"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

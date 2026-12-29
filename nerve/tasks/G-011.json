@@ -1,0 +1,11 @@
+{
+  "id": "G-011",
+  "phase": "Integrated release",
+  "title": "Organization: two isolated sample workspaces",
+  "status": "todo",
+  "acceptance": [
+    "Switch between two workspaces and show denied access across them"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

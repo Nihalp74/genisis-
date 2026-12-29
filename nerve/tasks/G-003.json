@@ -1,0 +1,15 @@
+{
+  "id": "G-003",
+  "phase": "03 SHELL",
+  "title": "Responsive shell that resumes after a restart",
+  "status": "done",
+  "acceptance": [
+    "Works at 1280 and 390 pixels without sideways scrolling",
+    "Reopens the same app, view and project after the server is killed or the browser is closed"
+  ],
+  "evidence": [
+    "apps/shell/src/app.tsx",
+    "tests/e2e/loop.ts"
+  ],
+  "reviewed": "self"
+}

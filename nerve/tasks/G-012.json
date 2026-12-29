@@ -1,0 +1,11 @@
+{
+  "id": "G-012",
+  "phase": "Integrated release",
+  "title": "Files and Atlas: import a note and link it to tasks",
+  "status": "todo",
+  "acceptance": [
+    "Trace every derived task back to its source note"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

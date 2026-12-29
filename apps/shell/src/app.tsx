@@ -1,0 +1,221 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { GenesisError } from '@genesis/contracts'
+import { EMPTY_CAPSULE, type CallName, type Calls, type Capsule, type ProjectCard, type ProjectView } from '@genesis/host'
+import type { Profile } from '@genesis/storage/types'
+import type { Client } from './client.ts'
+import { Icon, Beads } from './parts.tsx'
+import { Home } from './views/home.tsx'
+import { Collect } from './views/collect.tsx'
+import { Hero } from './views/hero.tsx'
+import { Board } from './views/board.tsx'
+import { Atlas } from './views/atlas.tsx'
+import { Copies } from './views/copies.tsx'
+
+export type AppName = Capsule['app']
+export interface Shell {
+  client: Client; profile: Profile; profiles: Profile[]
+  cards: ProjectCard[]; project: ProjectView | null
+  capsule: Capsule; go(patch: Partial<Capsule>): void
+  /** Runs an operation, then refreshes. Returns undefined when it failed; the person has then been told why. */
+  act<N extends CallName>(name: N, args: Calls[N][0], done?: string): Promise<Calls[N][1] | undefined>
+  say(text: string, bad?: boolean): void
+  switchProfile(id: string): Promise<void>
+  busy: boolean; offline: boolean
+}
+
+const DOCK: { app: AppName; name: string }[] = [
+  { app: 'home', name: 'Home' }, { app: 'hero', name: 'HERO' }, { app: 'board', name: 'Board' }, { app: 'atlas', name: 'Atlas' }, { app: 'copies', name: 'Copies' },
+]
+const APPS: AppName[] = ['home', 'collect', 'hero', 'board', 'atlas', 'copies']
+const fromHash = (): AppName | null => { const h = location.hash.slice(1) as AppName; return APPS.includes(h) ? h : null }
+const REMEMBER = 'genesis.profile'
+const remembered = () => { try { return localStorage.getItem(REMEMBER) } catch { return null } }
+const remember = (id: string) => { try { localStorage.setItem(REMEMBER, id) } catch { /* the first profile opens next time */ } }
+
+export function App({ client }: { client: Client }) {
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [cards, setCards] = useState<ProjectCard[]>([])
+  const [project, setProject] = useState<ProjectView | null>(null)
+  const [capsule, setCapsule] = useState<Capsule>(EMPTY_CAPSULE)
+  const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null)
+  const [offline, setOffline] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [fatal, setFatal] = useState('')
+  const live = useRef({ profile, capsule, unsaved: false })
+  live.current.profile = profile
+  const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  const say = useCallback((text: string, bad = false) => {
+    clearTimeout(noticeTimer.current)
+    setNotice({ text, bad })
+    noticeTimer.current = setTimeout(() => setNotice(null), bad ? 9000 : 4500)
+  }, [])
+
+  const flush = useCallback(async () => {
+    clearTimeout(saveTimer.current)
+    const { profile: p, capsule: c, unsaved } = live.current
+    if (!p || !unsaved) return
+    live.current.unsaved = false
+    try { await client.ask(p.id, 'capsule.save', c) } catch { live.current.unsaved = true }
+  }, [client])
+
+  const go = useCallback((patch: Partial<Capsule>) => {
+    const c = { ...live.current.capsule, ...patch }
+    live.current.capsule = c
+    live.current.unsaved = true
+    setCapsule(c)
+    if (patch.app && fromHash() !== patch.app) location.hash = patch.app
+    if (patch.app) scrollTo(0, 0)
+    clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => void flush(), 200)
+  }, [flush])
+
+  /** Reads everything on screen again. */
+  const refresh = useCallback(async (p: Profile, projectId: string | null) => {
+    const list = await client.ask(p.id, 'projects.list', {})
+    const open = projectId && list.some(c => c.id === projectId) ? await client.ask(p.id, 'project.open', { projectId }) : null
+    if (live.current.profile && live.current.profile.id !== p.id) return
+    setCards(list)
+    setProject(open)
+  }, [client])
+
+  const enter = useCallback(async (p: Profile, at: AppName | null) => {
+    const saved = await client.ask(p.id, 'capsule.get', {})
+    const c = { ...saved, app: at ?? saved.app }
+    live.current.profile = p
+    live.current.capsule = c
+    live.current.unsaved = false
+    await refresh(p, c.projectId)
+    remember(p.id)
+    setProfile(p)
+    setCapsule(c)
+    if (fromHash() !== c.app) location.hash = c.app
+  }, [client, refresh])
+
+  const start = useCallback(async () => {
+    const all = await client.ask('', 'profiles.list', {})
+    setProfiles(all)
+    await enter(all.find(p => p.id === remembered()) ?? all[0]!, fromHash())
+    setOffline(false)
+  }, [client, enter])
+
+  const fail = useCallback((e: unknown) => {
+    if (e instanceof GenesisError && e.code === 'offline') { setOffline(true); return }
+    if (!live.current.profile) { setFatal(e instanceof Error ? e.message : 'Genesis could not open.'); return }
+    say(e instanceof Error ? e.message : 'That did not work.', true)
+  }, [say])
+
+  useEffect(() => { start().catch(fail) }, [start, fail])
+
+  // Look again after a gap: another window may have changed the project.
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState === 'hidden') { void flush(); return }
+      const { profile: p, capsule: c } = live.current
+      if (p) refresh(p, c.projectId).catch(fail)
+    }
+    const hash = () => { const a = fromHash(); if (a && a !== live.current.capsule.app) go({ app: a }) }
+    document.addEventListener('visibilitychange', look)
+    addEventListener('focus', look)
+    addEventListener('hashchange', hash)
+    return () => { document.removeEventListener('visibilitychange', look); removeEventListener('focus', look); removeEventListener('hashchange', hash) }
+  }, [flush, refresh, fail, go])
+
+  // Keep trying while the server is away. What the person typed stays on screen.
+  useEffect(() => {
+    if (!offline) return
+    const t = setInterval(() => {
+      const { profile: p, capsule: c } = live.current
+      const again = p ? refresh(p, c.projectId).then(flush) : start()
+      again.then(() => { setOffline(false); say('Reconnected. Everything is where you left it.') }).catch(() => {})
+    }, 1500)
+    return () => clearInterval(t)
+  }, [offline, refresh, flush, start, say])
+
+  const act = useCallback(async <N extends CallName>(name: N, args: Calls[N][0], done?: string): Promise<Calls[N][1] | undefined> => {
+    const p = live.current.profile
+    if (!p) return undefined
+    setBusy(true)
+    try {
+      const r = await client.ask(p.id, name, args)
+      await refresh(p, live.current.capsule.projectId)
+      if (done) say(done)
+      return r
+    } catch (e) {
+      fail(e)
+      if (e instanceof GenesisError && (e.code === 'conflict' || e.code === 'not-found')) await refresh(p, live.current.capsule.projectId).catch(() => {})
+      return undefined
+    } finally { setBusy(false) }
+  }, [client, refresh, say, fail])
+
+  // Opening a project is a view change, so it loads without waiting for an operation.
+  const wanted = capsule.projectId
+  useEffect(() => { if (profile && wanted && project?.id !== wanted) refresh(profile, wanted).catch(fail) }, [wanted, profile, project?.id, refresh, fail])
+
+  const switchProfile = useCallback(async (id: string) => {
+    try {
+      await flush()
+      const all = await client.ask('', 'profiles.list', {})
+      setProfiles(all)
+      const p = all.find(x => x.id === id)
+      if (!p) return
+      live.current.profile = p
+      await enter(p, live.current.capsule.app)
+      say(`Now in the profile “${p.name}”.`)
+    } catch (e) { fail(e) }
+  }, [client, enter, flush, say, fail])
+
+  const shell = useMemo<Shell | null>(() => profile && { client, profile, profiles, cards, project: project?.id === wanted ? project : null, capsule, go, act, say, switchProfile, busy, offline },
+    [client, profile, profiles, cards, project, wanted, capsule, go, act, say, switchProfile, busy, offline])
+
+  if (fatal) return <main class="fail"><h1>Genesis could not open</h1><p>{fatal}</p></main>
+  if (!shell) return <main class="fail" aria-busy="true"><h1>{offline ? 'Genesis is not running' : 'Opening Genesis'}</h1>{offline && <p>Start Genesis again on this computer. This page will continue by itself.</p>}</main>
+
+  const app = capsule.app
+  const scoped = app === 'hero' || app === 'board' || app === 'atlas'
+  return (
+    <div class="shell">
+      <a class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById('content')?.focus() }}>Skip to content</a>
+      <nav class="dock" aria-label="Apps">
+        {DOCK.map(d => (
+          <button key={d.app} type="button" aria-current={app === d.app || (app === 'collect' && d.app === 'home') ? 'page' : undefined} onClick={() => go({ app: d.app })}>
+            <Icon name={d.app} /><span>{d.name}</span>
+          </button>
+        ))}
+      </nav>
+      <main id="content" tabIndex={-1} data-app={app}>
+        {offline && <p class="banner" role="alert"><strong>Genesis stopped.</strong> Start it again on this computer. What you typed is still here, and this page will reconnect by itself.</p>}
+        {scoped && cards.length > 0 && (
+          <header class="context">
+            <label class="picker"><span class="sr">Project</span>
+              <select value={wanted ?? ''} onChange={e => go({ projectId: e.currentTarget.value || null, taskId: null })}>
+                <option value="" disabled>Choose a project</option>
+                {cards.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+              </select>
+            </label>
+            {shell.project && <Beads progress={shell.project.progress} />}
+          </header>
+        )}
+        {scoped && !wanted ? <NoProject shell={shell} /> : scoped && !shell.project ? <p class="quiet" aria-busy="true">Opening the project…</p>
+          : app === 'home' ? <Home shell={shell} /> : app === 'collect' ? <Collect shell={shell} />
+            : app === 'hero' ? <Hero key={`${profile!.id}${wanted}`} shell={shell} /> : app === 'board' ? <Board shell={shell} />
+              : app === 'atlas' ? <Atlas shell={shell} /> : <Copies key={profile!.id} shell={shell} />}
+        <footer class="foot">Genesis {client.version}, profile “{profile!.name}”. {client.edition === 'server' ? 'Your work is stored on this computer.' : 'Your work is stored in this browser only.'}</footer>
+      </main>
+      <div class="notices" role="status">{notice && <p class={notice.bad ? 'notice bad' : 'notice'}>{notice.text}<button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><Icon name="close" /></button></p>}</div>
+    </div>
+  )
+}
+
+function NoProject({ shell }: { shell: Shell }) {
+  const none = shell.cards.length === 0
+  return (
+    <section class="empty">
+      <h1>{none ? 'No project yet' : 'Choose a project'}</h1>
+      <p>{none ? 'A project begins with a conversation. Collect one and it will show up here.' : 'Pick one from the list above to continue.'}</p>
+      {none && <button type="button" class="primary" onClick={() => shell.go({ app: 'collect' })}>Collect a conversation</button>}
+    </section>
+  )
+}

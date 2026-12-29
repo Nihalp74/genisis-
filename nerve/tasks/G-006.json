@@ -1,0 +1,17 @@
+{
+  "id": "G-006",
+  "phase": "First demonstration",
+  "title": "Export and restore into a clean profile",
+  "status": "done",
+  "acceptance": [
+    "Conversation, board and history agree after a restore",
+    "An altered file is refused and stores nothing",
+    "Separate changes on two devices are refused, not merged silently"
+  ],
+  "evidence": [
+    "packages/transfer/src/index.ts",
+    "packages/host/test/loop.test.ts",
+    "tests/e2e/loop.ts"
+  ],
+  "reviewed": "self"
+}

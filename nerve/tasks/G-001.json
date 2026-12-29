@@ -1,0 +1,18 @@
+{
+  "id": "G-001",
+  "phase": "01 SEED",
+  "title": "Validated shared contracts and storage",
+  "status": "done",
+  "acceptance": [
+    "Untrusted input is checked against one set of contracts",
+    "A save lands whole or not at all",
+    "SQLite and IndexedDB pass the same loop"
+  ],
+  "evidence": [
+    "packages/contracts/src/index.ts",
+    "packages/storage/src/sqlite.ts",
+    "packages/storage/src/indexeddb.ts",
+    "packages/host/test/loop.test.ts"
+  ],
+  "reviewed": "self"
+}

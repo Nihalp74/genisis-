@@ -1,0 +1,54 @@
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef } from 'preact/hooks'
+import type { TaskObject, TaskStatus } from '@genesis/contracts'
+import type { Progress } from '@genesis/kernel'
+import type { Shell } from './app.tsx'
+
+const PATHS: Record<string, string> = {
+  home: 'M4 11.5 12 5l8 6.5M6.5 10v9h11v-9',
+  hero: 'M12 4v4M12 16v4M4 12h4M16 12h4M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
+  board: 'M4.5 5.5h4v13h-4zM10.5 5.5h4v8h-4zM16.5 5.5h3v10h-3z',
+  atlas: 'M6 7.5h.01M6 16.500h.01M18 12h.01M7.500 7.500C12 7.500 12 12 16.500 12M7.500 16.500c4.500 0 4.500-4.500 9-4.500',
+  copies: 'M8.500 8.500h11v11h-11zM5 15.500H4.500v-11h11V5',
+  close: 'M7 7l10 10M17 7 7 17', check: 'M6 12.500l4 4 8-9', more: 'M6 12h.01M12 12h.01M18 12h.01',
+}
+export const Icon = ({ name }: { name: string }) => (
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" data-icon={name}><path d={PATHS[name] ?? ''} /></svg>
+)
+
+/** Progress as beads on a thread, one for each task. */
+export function Beads({ progress: { done, total, stage } }: { progress: Progress }) {
+  const words = total === 0 ? (stage === 'planned' ? 'Plan waiting for you' : 'Not planned yet') : stage === 'complete' ? `All ${total} tasks done` : `${done} of ${total} done`
+  return (
+    <span class="beads">
+      {total > 0 && total <= 12 && <span class="thread" aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} class={i < done ? 'lit' : ''} />)}</span>}
+      {total > 12 && <progress value={done} max={total} aria-hidden="true" />}
+      <span>{words}</span>
+    </span>
+  )
+}
+
+export const STATUS: Record<TaskStatus, string> = { todo: 'To do', doing: 'Doing', done: 'Done' }
+export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+export function Dialog({ title, onClose, children, side }: { title: string; onClose(): void; children: ComponentChildren; side?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => d?.close() }, [])
+  return (
+    <dialog ref={ref} class={side ? 'side' : ''} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => { if (e.target === ref.current) onClose() }}>
+      <div class="dialog-body">
+        <button type="button" class="icon-button dialog-close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+export function move(shell: Shell, t: TaskObject, status: TaskStatus) {
+  if (!shell.project || t.data.status === status) return Promise.resolve(undefined)
+  const { done, total } = shell.project.progress
+  const last = status === 'done' && done + 1 === total
+  return shell.act('task.move', { projectId: t.projectId, taskId: t.id, version: t.version, status },
+    status === 'done' ? (last ? 'Completed. That was the last task in this project.' : `Completed. ${done + 1} of ${total} done.`) : `Moved to ${STATUS[status]}.`)
+}

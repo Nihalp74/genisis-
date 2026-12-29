@@ -1,0 +1,47 @@
+import type { Progress } from '@genesis/kernel'
+import type { AppName, Shell } from '../app.tsx'
+import { Beads, when } from '../parts.tsx'
+
+const NEXT: Record<Progress['stage'], { app: AppName; label: string }> = {
+  collected: { app: 'hero', label: 'Plan it in HERO' }, planned: { app: 'hero', label: 'Review the plan' },
+  underway: { app: 'board', label: 'Open the board' }, complete: { app: 'atlas', label: 'Look back in Atlas' },
+}
+
+export function Home({ shell }: { shell: Shell }) {
+  const { cards, go } = shell
+  if (!cards.length) return (
+    <section class="welcome">
+      <div>
+        <h1>Turn a conversation into finished work</h1>
+        <p>Paste a chat or some notes. Genesis finds the tasks in it, and each task stays tied to the words it came from.</p>
+        <p class="actions">
+          <button type="button" class="primary" onClick={() => go({ app: 'collect' })}>Collect a conversation</button>
+          <button type="button" onClick={() => go({ app: 'copies' })}>Restore a copy</button>
+        </p>
+      </div>
+      <figure aria-label="Example: two messages, each tied to the task that came from it">
+        <blockquote>We need to build flashcards for the vowels, starting with അ and ആ.</blockquote>
+        <p>Build flashcards for the vowels</p>
+        <blockquote>Let’s add a sound clip to every card.</blockquote>
+        <p>Add a sound clip to every card</p>
+      </figure>
+    </section>
+  )
+  return (
+    <section>
+      <div class="heading"><h1>Projects</h1><button type="button" class="primary" onClick={() => go({ app: 'collect' })}>Collect a conversation</button></div>
+      <ul class="projects">
+        {cards.map(c => {
+          const n = NEXT[c.progress.stage]
+          return (
+            <li key={c.id}>
+              <div><h2>{c.title}</h2><p class="quiet">{c.sample && 'Sample. '}Last changed {when(c.updatedAt)}</p></div>
+              <Beads progress={c.progress} />
+              <button type="button" onClick={() => go({ app: n.app, projectId: c.id, taskId: null })} aria-label={`${n.label}: ${c.title}`}>{n.label}</button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}

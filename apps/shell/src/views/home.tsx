@@ -16,7 +16,7 @@ export function Home({ shell }: { shell: Shell }) {
         <h1>Turn a conversation into finished work</h1>
         <p>Paste a chat or some notes. Genesis finds the tasks in it, and each task stays tied to the words it came from.</p>
         <p class="actions">
-          <button type="button" class="primary" onClick={() => go({ app: 'collect' })}>Collect a conversation</button>
+          <button type="button" class="primary" onClick={() => go({ app: 'collect', projectId: null, taskId: null })}>Collect a conversation</button>
           <button type="button" onClick={() => go({ app: 'copies' })}>Restore a copy</button>
         </p>
       </div>
@@ -30,7 +30,7 @@ export function Home({ shell }: { shell: Shell }) {
   )
   return (
     <section>
-      <div class="heading"><h1>Projects</h1>{shell.canWrite && <button type="button" class="primary" onClick={() => go({ app: 'collect' })}>Collect a conversation</button>}</div>
+      <div class="heading"><h1>Projects</h1>{shell.canWrite && <button type="button" class="primary" onClick={() => go({ app: 'collect', projectId: null, taskId: null })}>Add a conversation or note</button>}</div>
       <ul class="projects">
         {cards.map(c => {
           const n = NEXT[c.progress.stage]

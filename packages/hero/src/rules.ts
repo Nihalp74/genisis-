@@ -1,4 +1,4 @@
-import type { Message } from '@genesis/contracts'
+import type { Passage } from '@genesis/contracts'
 
 /**
  * The offline planner. It is a short list of text rules, not a model, and the interface says so.
@@ -8,7 +8,7 @@ export interface Draft { goal: string; items: { title: string; messageId: string
 
 const MAX_ITEMS = 12
 const LEAD = /^(?:(?:so|and|but|ok|okay|yes|yeah|right|then|also|first|next|finally|plus|great|agreed)\b[,.:]?\s+)+/i
-const REFUSAL = /\b(?:not|never|don['’]t|do not|shouldn['’]t|won['’]t|can['’]t|cannot|no need|instead of|rather than)\b/i
+export const REFUSAL = /\b(?:not|never|don['’]t|do not|shouldn['’]t|won['’]t|can['’]t|cannot|no need|instead of|rather than)\b/i
 const VERBS = 'add|arrange|ask|book|build|call|check|choose|collect|compare|create|design|draft|draw|find|finish|fix|gather|improve|install|list|make|measure|order|organise|organize|pick|plan|prepare|publish|record|remove|rename|review|schedule|send|set up|share|sketch|test|translate|update|write'
 const RULES: { test: RegExp; reason: string }[] = [
   { test: /^(?:we|i|you)(?:['’]ll| will)? (?:need|have|ought) to (.+)$/i, reason: 'Says something needs to be done' },
@@ -30,7 +30,7 @@ function title(s: string): string {
   return cut.charAt(0).toUpperCase() + cut.slice(1)
 }
 
-export function planFromRules(messages: Message[]): Draft {
+export function planFromRules(messages: Passage[]): Draft {
   const items: Draft['items'] = []
   const seen = new Set<string>()
   let goal = ''

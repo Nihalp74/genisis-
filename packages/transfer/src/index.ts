@@ -1,6 +1,6 @@
 export * from './seal.ts'
 import {
-  EXPORT_FORMAT, GenesisError, SCHEMA_VERSION, canonical, checkExport,
+  EXPORT_FORMAT, GenesisError, SCHEMA_VERSION, canonical, checkExport, isSource, passagesOf,
   type Digests, type ProjectExport,
 } from '@genesis/contracts'
 import { digests, headHash, progressOf, projectOf, replay, type Progress, type ProjectState } from '@genesis/kernel'
@@ -53,7 +53,7 @@ export async function inspect(store: ProfileStore, raw: unknown): Promise<Inspec
   const { file, state } = await verify(raw)
   const { relation, local } = await relate(store, state)
   let messages = 0
-  for (const o of state.objects.values()) if (o.kind === 'conversation') messages += o.data.messages.length
+  for (const o of state.objects.values()) if (isSource(o)) messages += passagesOf(o).length
   const progress = progressOf(state)
   return {
     title: file.project.title, exportedAt: file.exportedAt, appVersion: file.appVersion, relation,

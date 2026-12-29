@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "updated": "2026-12-29",
   "next": "G-010",
   "verify": [
@@ -11,6 +11,7 @@
   ],
   "unverified": [
     "No real phone has been used, only a phone-sized Chromium window",
+    "Plans and reviews pasted into HERO in tests were written for the tests; none has come from a real assistant yet",
     "All reviews so far are self-review; the specification asks for five independent testers before a wider release",
     "The Windows program is unsigned, because a certificate costs money",
     "Files on disk are not encrypted by Genesis"

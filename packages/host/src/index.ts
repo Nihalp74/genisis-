@@ -1,10 +1,11 @@
 import {
   GenesisError, LIMITS, checkMessages, checkSource, id as checkId, int, list, oneOf, record as rec, text, TASK_STATUSES,
-  type ConversationObject, type ErrorCode, type GenesisEvent, type PlanObject, type ProjectExport, type TaskObject,
+  type ConversationObject, type ErrorCode, type GenesisEvent, type NoteObject, type PlanObject, type ProjectExport,
+  type ReviewObject, type RuleObject, type RunObject, type TaskObject, type Verdict, VERDICTS, passagesOf,
 } from '@genesis/contracts'
 import { ROLES, localAccess, require as need, type Access, type Grant, type Invitation, type LogEntry, type Member, type Permission, type Principal } from '@genesis/identity'
 import * as k from '@genesis/kernel'
-import { handoffPrompt, parseConversation, planFromRules, readHandoff } from '@genesis/hero'
+import { CHECKER, checkPlan, handoffPrompt, parseConversation, planFromRules, readHandoff, readReview, reviewPrompt } from '@genesis/hero'
 import { traceAll, type Trace } from '@genesis/atlas'
 import { exportProject, inspect, loadState, restore, type Inspection, type RestoreReceipt } from '@genesis/transfer'
 import type { Profile, ProfileRegistry, ProfileStore } from '@genesis/storage/types'
@@ -23,7 +24,7 @@ export interface Workspace extends Profile, Grant {}
 /** What the interface needs to put a person back where they were. Holds ids and view choices, never content rights or secrets. */
 export interface Capsule {
   app: 'home' | 'collect' | 'hero' | 'board' | 'atlas' | 'copies' | 'workspace'
-  view: 'list' | 'kanban' | 'history'
+  view: 'list' | 'kanban' | 'history' | 'pulse'
   projectId: string | null
   taskId: string | null
   draft: { title: string; text: string }
@@ -33,7 +34,10 @@ export const EMPTY_CAPSULE: Capsule = { app: 'home', view: 'list', projectId: nu
 export interface ProjectCard { id: string; title: string; progress: k.Progress; updatedAt: string; sample: boolean }
 export interface ProjectView {
   id: string; title: string; progress: k.Progress
-  conversations: ConversationObject[]; plans: PlanObject[]; tasks: TaskObject[]
+  conversations: ConversationObject[]; notes: NoteObject[]; plans: PlanObject[]; reviews: ReviewObject[]
+  tasks: TaskObject[]; removed: TaskObject[]
+  /** on is this workspace's own choice and does not travel with the project. */
+  rules: (RuleObject & { on: boolean })[]; runs: RunObject[]
   traces: Trace[]
   history: (Pick<GenesisEvent, 'id' | 'seq' | 'type' | 'at' | 'summary'> & { by: string })[]
 }
@@ -61,11 +65,27 @@ export interface Calls {
   'conversation.collect': [{ projectId?: string; title: string; text: string; source: { kind: 'paste' | 'file' | 'sample'; name?: string } }, { projectId: string; conversationId: string }]
   'plan.offline': [{ projectId: string; conversationId: string }, { planId: string }]
   'plan.prompt': [{ projectId: string; conversationId: string }, { prompt: string }]
-  'plan.import': [{ projectId: string; conversationId: string; text: string }, { planId: string }]
+  'plan.import': [{ projectId: string; conversationId: string; text: string; author?: string }, { planId: string }]
   'plan.accept': [{ projectId: string; planId: string; version: number; picks: { itemId: string; title: string }[] }, { taskIds: string[] }]
+  'review.offline': [{ projectId: string; planId: string }, { reviewId: string }]
+  'review.prompt': [{ projectId: string; planId: string }, { prompt: string }]
+  'review.import': [{ projectId: string; planId: string; text: string; author: string }, { reviewId: string }]
+  'review.add': [{ projectId: string; planId: string; itemId: string | null; verdict: Verdict; title?: string; reason: string }, { reviewId: string }]
+  'review.settle': [{ projectId: string; reviewId: string; version: number; planVersion: number; approve: string[]; dismiss: string[] }, null]
+  'note.add': [{ projectId?: string; title: string; text: string; fileName?: string }, { projectId: string; noteId: string }]
+  'note.edit': [{ projectId: string; noteId: string; version: number; title: string; text: string }, null]
+  'passage.task': [{ projectId: string; sourceId: string; passageId: string; title: string }, { taskId: string }]
+  'passage.link': [{ projectId: string; sourceId: string; passageId: string; taskId: string }, null]
+  'task.remove': [{ projectId: string; taskId: string; version: number }, null]
+  'task.return': [{ projectId: string; taskId: string }, null]
+  'rule.add': [{ projectId: string; taskId: string | null; addTitle: string; limit: number }, { ruleId: string }]
+  'rule.set': [{ projectId: string; ruleId: string; on: boolean }, null]
+  'rule.remove': [{ projectId: string; ruleId: string }, null]
+  'rules.stop': [Record<string, never>, { stopped: number }]
+  'run.undo': [{ projectId: string; runId: string }, null]
   'task.add': [{ projectId: string; title: string }, { taskId: string }]
   'task.rename': [{ projectId: string; taskId: string; version: number; title: string }, null]
-  'task.move': [{ projectId: string; taskId: string; version: number; status: 'todo' | 'doing' | 'done' }, null]
+  'task.move': [{ projectId: string; taskId: string; version: number; status: 'todo' | 'doing' | 'done' }, { ran: number }]
   'copy.export': [{ projectId: string }, ProjectExport]
   'copy.inspect': [{ file: unknown }, Inspection]
   'copy.restore': [{ file: unknown }, RestoreReceipt]
@@ -85,6 +105,9 @@ export const NEEDS: Record<Scoped, Permission> = {
   'conversation.preview': 'read', 'conversation.collect': 'write',
   'plan.offline': 'write', 'plan.prompt': 'export', 'plan.import': 'write', 'plan.accept': 'write',
   'task.add': 'write', 'task.rename': 'write', 'task.move': 'write',
+  'review.offline': 'review', 'review.prompt': 'export', 'review.import': 'review', 'review.add': 'review', 'review.settle': 'write',
+  'note.add': 'write', 'note.edit': 'write', 'passage.task': 'write', 'passage.link': 'write', 'task.remove': 'write', 'task.return': 'write',
+  'rule.add': 'write', 'rule.set': 'write', 'rule.remove': 'write', 'rules.stop': 'write', 'run.undo': 'write',
   'copy.export': 'export', 'copy.inspect': 'write', 'copy.restore': 'write',
   'capsule.get': 'read', 'capsule.save': 'read',
 }
@@ -106,7 +129,7 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
   /** Loads, runs a command, then stores exactly what the command changed. */
   async function change<T>(store: ProfileStore, state: k.ProjectState, actor: k.Actor, fn: (c: k.Ctx) => Promise<T>): Promise<T> {
     const from = state.events.length
-    const result = await fn({ state, env, actor })
+    const result = await fn({ state, env, actor, activeRules: await activeRules(store) })
     const events = state.events.slice(from)
     if (events.length) {
       const objects = new Map(), edges = []
@@ -115,15 +138,19 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
     }
     return result
   }
-  const conversation = (s: k.ProjectState, id: string) => {
-    const c = k.conversationsOf(s).find(x => x.id === id)
-    if (!c) throw new GenesisError('not-found', 'That conversation is not in this project.')
-    return c
+  const activeRules = async (store: ProfileStore) => { const v = await store.getMeta('rules'); return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string') : []) }
+  const conversation = (state: k.ProjectState, id: string) => k.getSource({ state, env, actor: { kind: 'person', id: '' } }, id)
+  const planIn = (s: k.ProjectState, v: unknown) => {
+    const plan = k.plansOf(s).find(p => p.id === checkId(v, 'Plan'))
+    if (!plan) throw new GenesisError('not-found', 'That plan is not in this project.')
+    return { plan, passages: passagesOf(conversation(s, plan.data.conversationId)) }
   }
+  const agent = (id: string, projectId: string, conversationId: string): k.Actor => ({ kind: 'agent', id, grant: { projectId, conversationId, expiresAt: new Date(Date.parse(env.now()) + GRANT_MS).toISOString() } })
 
-  const AGENTS: Record<string, string> = { 'agent:hero-offline-rules': 'HERO offline rules' }
+  const AGENTS: Record<string, string> = { 'agent:hero-offline-rules': 'HERO offline rules', 'agent:hero-offline-checks': 'HERO offline checks' }
   async function byline(actor: string, who: Principal): Promise<string> {
     if (actor === `person:${who.id}`) return 'You'
+    if (actor.startsWith('rule:')) return 'Pulse'
     return AGENTS[actor] ?? (actor.startsWith('person:') ? await access.nameOf(actor.slice(7)) : null) ?? 'Someone on another device'
   }
   const wsName = (v: unknown) => text(typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v, 'The workspace name', 60)
@@ -178,10 +205,12 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
     },
     async 'project.open'(x, a): Promise<ProjectView> { const { store } = x;
       const s = await open(store, pid(a))
-      const conversations = k.conversationsOf(s), plans = k.plansOf(s), tasks = k.tasksOf(s)
+      const conversations = k.conversationsOf(s), plans = k.plansOf(s), tasks = k.tasksOf(s), on = await activeRules(store)
       return {
         id: s.id, title: k.projectOf(s).data.title, progress: k.progressOf(s), conversations, plans, tasks,
-        traces: traceAll(tasks, s.edges.values(), plans, conversations),
+        notes: k.notesOf(s), reviews: k.reviewsOf(s), removed: k.allTasksOf(s).filter(t => t.data.removed),
+        rules: k.rulesOf(s).map(r => ({ ...r, on: on.has(r.id) })), runs: k.runsOf(s),
+        traces: traceAll(tasks, s.edges.values(), plans, (id, version) => k.sourceAt(s, id, version ?? s.objects.get(id)?.version ?? 0)),
         history: await Promise.all(s.events.map(async ({ id, seq, type, actor, at, summary }) => ({ id, seq, type, at, summary, by: await byline(actor, x.who) }))),
       }
     },
@@ -211,27 +240,80 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
     async 'plan.offline'(x, a) { const { store } = x;
       const s = await open(store, pid(a))
       const conv = conversation(s, checkId(a.conversationId, 'Conversation'))
-      const draft = planFromRules(conv.data.messages)
+      const draft = planFromRules(passagesOf(conv))
       if (!draft.items.length) throw new GenesisError('invalid', 'The offline rules found no sentence that states a task. You can bring a plan from an assistant, or add tasks on the board.')
-      const actor: k.Actor = { kind: 'agent', id: 'hero-offline-rules', grant: { projectId: s.id, conversationId: conv.id, expiresAt: new Date(Date.parse(env.now()) + GRANT_MS).toISOString() } }
-      return { planId: await change(store, s, actor, c => k.proposePlan(c, conv.id, 'offline-rules', draft)) }
+      return { planId: await change(store, s, agent('hero-offline-rules', s.id, conv.id), c => k.proposePlan(c, conv.id, 'offline-rules', draft)) }
     },
     async 'plan.prompt'(x, a) { const { store } = x;
-      return { prompt: handoffPrompt(conversation(await open(store, pid(a)), checkId(a.conversationId, 'Conversation')).data.messages) }
+      return { prompt: handoffPrompt(passagesOf(conversation(await open(store, pid(a)), checkId(a.conversationId, 'Conversation')))) }
     },
     async 'plan.import'(x, a) { const { store } = x;
       const s = await open(store, pid(a))
       const conv = conversation(s, checkId(a.conversationId, 'Conversation'))
-      const draft = readHandoff(text(a.text, 'The plan', 500_000), conv.data.messages)
-      return { planId: await change(store, s, x.me, c => k.proposePlan(c, conv.id, 'manual-import', draft)) }
+      const draft = readHandoff(text(a.text, 'The plan', 500_000), passagesOf(conv))
+      return { planId: await change(store, s, x.me, c => k.proposePlan(c, conv.id, 'manual-import', draft, typeof a.author === 'string' && a.author.trim() ? a.author.trim() : undefined)) }
     },
     async 'plan.accept'(x, a) { const { store } = x;
       const picks = list(a.picks, 'Chosen tasks', LIMITS.planItems).map(p => { const r = rec(p, 'Chosen task'); return { itemId: checkId(r.itemId, 'Chosen task'), title: r.title as string } })
       return { taskIds: await change(store, await open(store, pid(a)), x.me, c => k.acceptPlan(c, checkId(a.planId, 'Plan'), int(a.version, 'Version', 1), picks)) }
     },
+    async 'review.offline'(x, a) {
+      const { store } = x, s = await open(store, pid(a)), { plan, passages } = planIn(s, a.planId)
+      if (!plan.data.items.some(i => i.state === 'open')) throw new GenesisError('invalid', 'Nothing in this plan is waiting for a decision.')
+      return { reviewId: await change(store, s, agent('hero-offline-checks', s.id, plan.data.conversationId), c => k.recordReview(c, plan.id, 'offline-checks', CHECKER, checkPlan(plan.data.items, passages))) }
+    },
+    async 'review.prompt'(x, a) { const { plan, passages } = planIn(await open(x.store, pid(a)), a.planId); return { prompt: reviewPrompt(plan.data.items, passages) } },
+    async 'review.import'(x, a) {
+      const s = await open(x.store, pid(a)), { plan, passages } = planIn(s, a.planId)
+      const found = readReview(text(a.text, 'The review', 500_000), plan.data.items, passages)
+      return { reviewId: await change(x.store, s, x.me, c => k.recordReview(c, plan.id, 'manual-import', text(a.author, 'The reviewer’s name', 60), found)) }
+    },
+    async 'review.add'(x, a) {
+      const s = await open(x.store, pid(a)), { plan } = planIn(s, a.planId), verdict = oneOf(a.verdict, VERDICTS, 'Verdict')
+      const titled = verdict === 'change' || verdict === 'add'
+      return { reviewId: await change(x.store, s, x.me, c => k.recordReview(c, plan.id, 'person', x.who.name, [{ itemId: verdict === 'add' ? null : checkId(a.itemId, 'Task'), verdict, reason: a.reason as string, ...(titled && { title: a.title as string }) }])) }
+    },
+    async 'review.settle'(x, a) {
+      const ids = (v: unknown) => list(v, 'Points', LIMITS.findings).map(i => checkId(i, 'Point'))
+      await change(x.store, await open(x.store, pid(a)), x.me, c => k.settleReview(c, checkId(a.reviewId, 'Review'), int(a.version, 'Version', 1), int(a.planVersion, 'Plan version', 1), { approve: ids(a.approve), dismiss: ids(a.dismiss) }))
+      return null
+    },
+    async 'note.add'(x, a) {
+      const body = text(a.text, 'The note', LIMITS.conversationText), title = k.cleanTitle(a.title, 'The name')
+      const existing = a.projectId === undefined ? null : await open(x.store, pid(a)), state = existing ?? k.emptyState(env.id('proj'))
+      return change(x.store, state, x.me, async c => {
+        if (!existing) await k.createProject(c, title)
+        return { projectId: state.id, noteId: await k.addNote(c, { title, body, source: a.fileName === undefined ? { kind: 'typed' } : { kind: 'file', name: text(a.fileName, 'The file name') } }) }
+      })
+    },
+    async 'note.edit'(x, a) { await change(x.store, await open(x.store, pid(a)), x.me, c => k.editNote(c, checkId(a.noteId, 'Note'), int(a.version, 'Version', 1), a.title as string, text(a.text, 'The note', LIMITS.conversationText))); return null },
+    async 'passage.task'(x, a) { return { taskId: await change(x.store, await open(x.store, pid(a)), x.me, c => k.taskFromPassage(c, checkId(a.sourceId, 'Source'), checkId(a.passageId, 'Passage'), a.title as string)) } },
+    async 'passage.link'(x, a) { await change(x.store, await open(x.store, pid(a)), x.me, c => k.linkTask(c, checkId(a.taskId, 'Task'), checkId(a.sourceId, 'Source'), checkId(a.passageId, 'Passage'))); return null },
+    async 'task.remove'(x, a) { await change(x.store, await open(x.store, pid(a)), x.me, c => k.removeTask(c, checkId(a.taskId, 'Task'), int(a.version, 'Version', 1))); return null },
+    async 'task.return'(x, a) { await change(x.store, await open(x.store, pid(a)), x.me, c => k.returnTask(c, checkId(a.taskId, 'Task'))); return null },
+    async 'rule.add'(x, a) {
+      const ruleId = await change(x.store, await open(x.store, pid(a)), x.me, c => k.addRule(c, { taskId: a.taskId === null ? null : checkId(a.taskId, 'Task'), addTitle: a.addTitle as string, limit: a.limit as number }))
+      await x.store.setMeta('rules', [...await activeRules(x.store), ruleId])
+      return { ruleId }
+    },
+    async 'rule.set'(x, a) {
+      const s = await open(x.store, pid(a)), ruleId = checkId(a.ruleId, 'Rule'), rules = await activeRules(x.store)
+      if (!k.rulesOf(s).some(r => r.id === ruleId)) throw new GenesisError('not-found', 'That rule is not in this project.')
+      a.on === true ? rules.add(ruleId) : rules.delete(ruleId)
+      await x.store.setMeta('rules', [...rules])
+      return null
+    },
+    async 'rule.remove'(x, a) { await change(x.store, await open(x.store, pid(a)), x.me, c => k.removeRule(c, checkId(a.ruleId, 'Rule'))); return null },
+    async 'rules.stop'(x) {
+      const stopped = (await activeRules(x.store)).size
+      await x.store.setMeta('rules', [])
+      await access.log(x.workspaceId, x.who.name, 'Stopped every Pulse rule')
+      return { stopped }
+    },
+    async 'run.undo'(x, a) { await change(x.store, await open(x.store, pid(a)), x.me, c => k.undoRun(c, checkId(a.runId, 'Run'))); return null },
     async 'task.add'(x, a) { const { store } = x; return { taskId: await change(store, await open(store, pid(a)), x.me, c => k.addTask(c, a.title as string)) } },
     async 'task.rename'(x, a) { const { store } = x; await change(store, await open(store, pid(a)), x.me, c => k.renameTask(c, checkId(a.taskId, 'Task'), int(a.version, 'Version', 1), a.title as string)); return null },
-    async 'task.move'(x, a) { const { store } = x; await change(store, await open(store, pid(a)), x.me, c => k.moveTask(c, checkId(a.taskId, 'Task'), int(a.version, 'Version', 1), oneOf(a.status, TASK_STATUSES, 'Status'))); return null },
+    async 'task.move'(x, a) { const { store } = x; return { ran: await change(store, await open(store, pid(a)), x.me, c => k.moveTask(c, checkId(a.taskId, 'Task'), int(a.version, 'Version', 1), oneOf(a.status, TASK_STATUSES, 'Status'))) } },
     async 'copy.export'(x, a) { const { store } = x; await access.log(x.workspaceId, x.who.name, 'Took a copy of a project'); return exportProject(await open(store, pid(a)), version, env.now()) },
     async 'copy.inspect'(x, a) { const { store } = x; return inspect(store, a.file) },
     async 'copy.restore'(x, a) { const { store } = x; return restore(store, a.file) },
@@ -285,7 +367,7 @@ function readCapsule(r: Record<string, unknown>): Capsule {
   const d = rec(r.draft, 'Draft')
   return {
     app: oneOf(r.app, ['home', 'collect', 'hero', 'board', 'atlas', 'copies', 'workspace'] as const, 'App'),
-    view: oneOf(r.view, ['list', 'kanban', 'history'] as const, 'View'),
+    view: oneOf(r.view, ['list', 'kanban', 'history', 'pulse'] as const, 'View'),
     projectId: r.projectId === null ? null : checkId(r.projectId, 'Project'),
     taskId: r.taskId === null ? null : checkId(r.taskId, 'Task'),
     draft: { title: text(d.title, 'Draft name', 1000, 0), text: text(d.text, 'Draft', LIMITS.conversationText, 0) },

@@ -2,10 +2,14 @@
   "id": "G-016",
   "phase": "Integrated release",
   "title": "Pulse: one local action on task completion",
-  "status": "todo",
+  "status": "done",
   "acceptance": [
     "Runs once, can be undone, and future runs can be stopped"
   ],
-  "evidence": [],
-  "reviewed": "none"
+  "evidence": [
+    "packages/host/test/release3.test.ts",
+    "tests/e2e/loop.ts",
+    "packages/kernel/src/pulse.ts"
+  ],
+  "reviewed": "self"
 }

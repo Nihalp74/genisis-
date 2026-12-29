@@ -1,1 +1,1 @@
-{"name":"@genesis/storage","version":"0.2.0","private":true,"type":"module","exports":{"./types":"./src/types.ts","./memory":"./src/memory.ts","./sqlite":"./src/sqlite.ts","./directory":"./src/directory.ts","./backups":"./src/backups.ts","./indexeddb":"./src/indexeddb.ts"}}
+{"name":"@genesis/storage","version":"0.3.0","private":true,"type":"module","exports":{"./types":"./src/types.ts","./memory":"./src/memory.ts","./sqlite":"./src/sqlite.ts","./directory":"./src/directory.ts","./backups":"./src/backups.ts","./indexeddb":"./src/indexeddb.ts"}}

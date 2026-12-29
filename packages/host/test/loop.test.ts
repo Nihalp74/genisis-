@@ -37,7 +37,7 @@ for (const engine of ['memory', 'sqlite'] as const) {
       assert.equal(plan.data.items.length, 4)
       let v = await ask(h, p, 'project.open', { projectId })
       assert.deepEqual(v.progress, { done: 0, total: 3, stage: 'underway' })
-      for (const t of v.traces) assert.ok(t.source && t.plan && t.source.message.text.includes(t.plan.item.quote), 'every task traces to the words it came from')
+      for (const t of v.traces) assert.ok(t.source && t.plan && t.source.passage.text.includes(t.plan.item.quote), 'every task traces to the words it came from')
 
       await ask(h, p, 'task.move', { projectId, taskId: taskIds[0]!, version: 1, status: 'done' })
       const capsule = { app: 'board' as const, view: 'kanban' as const, projectId, taskId: taskIds[1]!, draft: { title: '', text: 'half a thought' } }

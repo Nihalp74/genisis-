@@ -2,6 +2,16 @@
 
 Every change to the software gets a new version here, in `package.json` and on screen.
 
+## 0.3.0
+
+29 December 2026. Notes, plan reviews and Pulse.
+
+- Notes, typed or from a text file. Any line of a note or conversation can become a task or be tied to one. If a note changes, its tasks still show the words they came from.
+- Second opinions on a plan in HERO: offline checks, a review pasted from another assistant, or a point of your own. Points that disagree are shown beside the plan, and only the ones you approve change it. Reviewers can give an opinion without being able to change the plan.
+- Pulse adds a follow-up task when a task is done. Each rule has a limit, each run can be undone, and Stop all turns every rule off. Rules in a restored copy stay off until someone turns them on.
+- Tasks can be removed from the board and brought back.
+- Databases from earlier versions are updated when opened, after a copy is made. Project copies saved by 0.3.0 cannot be opened by earlier versions.
+
 ## 0.2.0
 
 29 December 2026. Accounts, shared workspaces, backups and installation.

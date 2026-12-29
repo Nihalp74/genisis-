@@ -7,11 +7,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core'
 
+/** Pass `desktop` or `phone` to run one half, so both can run at the same time. */
+const part = process.argv[2]
 const shots = process.env.SHOTS ?? 'dist/shots'
 mkdirSync(shots, { recursive: true })
 const NODE = process.env.GENESIS_NODE ?? process.execPath
 const PORT = 4199, URL_SERVER = `http://localhost:${PORT}`
 const errors: string[] = []
+let kept: BrowserContext | undefined
 let running: ChildProcess | undefined
 
 async function startServer(data: string): Promise<ChildProcess> {
@@ -114,8 +117,102 @@ async function demo(ctx: BrowserContext, tag: string, url: string, restart: (pag
   await app(page, 'Atlas')
   await page.locator('[data-task]:visible').first().click()
   await page.getByText(/came from message 2, said by Dev/).waitFor()
+  await more(page, shot)
   console.log(`ok ${tag}`)
   return page
+}
+
+/** Notes, plan reviews, Pulse, and taking a task off the board. */
+async function more(page: Page, shot: (n: string) => Promise<void>) {
+  const said = (t: string | RegExp) => page.getByText(t).first().waitFor()
+  await page.getByRole('button', { name: 'Add a conversation or note' }).click()
+  await page.getByRole('button', { name: 'Note', exact: true }).click()
+  await page.getByLabel('Name', { exact: false }).first().fill('Lesson ideas')
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill('We need to print the word cards\nMaybe add songs later\nShould we invite a teacher to check?\nWe need to print the word cards again')
+  await shot('10-note')
+  await page.getByRole('button', { name: 'Save note' }).click()
+  await page.getByRole('heading', { name: 'Lesson ideas' }).waitFor()
+  await page.getByRole('button', { name: 'Use: Maybe add songs later' }).click()
+  await page.getByLabel('Title of the new task').fill('Add songs')
+  await shot('11-use')
+  await page.getByRole('button', { name: 'Make a task' }).click()
+  await said(/“Add songs” came from line 2 of “Lesson ideas”/)
+  await page.getByRole('button', { name: 'Use: Should we invite' }).click()
+  await page.getByLabel('Existing task').selectOption({ label: 'Add songs' })
+  await page.getByRole('button', { name: 'Tie it' }).click()
+  await said('Task tied to these words.')
+  assert.equal(await page.locator('.messages li.lit').count(), 2)
+  await page.getByRole('button', { name: 'Edit note' }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Note', exact: true }).fill('We need to print the word cards\nShould we invite a teacher to check?\nWe need to print the word cards again')
+  await page.getByRole('button', { name: 'Save note' }).click()
+  await said(/which then said “Maybe add songs later”/)
+  await shot('12-atlas-note')
+
+  // Two reviewers disagree with a pasted plan, and only the approved points change it.
+  await app(page, 'HERO')
+  await page.getByLabel('Plan from').selectOption({ label: 'Lesson ideas (note)' })
+  await page.getByLabel('Planner’s name').fill('Planner one')
+  await page.getByLabel('Assistant’s reply').fill(JSON.stringify({ goal: 'Print cards', tasks: [{ title: 'Print the word cards', source: 1 }, { title: 'Print word cards', source: 3 }, { title: 'Hire a designer', source: null }] }))
+  await page.getByRole('button', { name: 'Preview this plan' }).click()
+  await said(/Planned by Planner one/)
+  await page.getByRole('button', { name: 'Run the checks' }).click()
+  await said(/Disagrees on/)
+  await page.getByText('Get a second opinion').click()
+  await page.getByLabel('Reviewer’s name').fill('Reviewer two')
+  await page.getByLabel('Reviewer’s reply').fill(JSON.stringify({ findings: [{ task: 'T1', verdict: 'change', title: 'Print twenty word cards', source: 1, reason: 'A number makes it checkable.' }, { task: 'T3', verdict: 'agree', reason: 'Useful.' }, { task: null, verdict: 'add', title: 'Invite a teacher to check', source: 2, reason: 'The note asks for it.' }] }))
+  await page.getByRole('button', { name: 'Add this review' }).click()
+  const two = page.locator('.review').filter({ hasText: 'Reviewer two' }), checks = page.locator('.review').filter({ hasText: 'Offline checks' })
+  await two.waitFor()
+  await shot('13-reviews')
+  await two.getByRole('checkbox').first().check()
+  await two.getByRole('checkbox').nth(1).check()
+  await two.getByRole('button', { name: 'Approve 2 selected' }).click()
+  await said('2 changes made to the plan.')
+  await checks.getByRole('checkbox', { name: /Leave out Hire a designer/ }).check()
+  await checks.getByRole('button', { name: 'Approve 1 selected' }).click()
+  await said('Left out after review')
+  await shot('14-settled')
+  await page.getByRole('button', { name: /^Accept \d tasks?$/ }).click()
+  await page.getByText(/of \d done/).first().waitFor()
+  assert.ok(await page.getByText('Print twenty word cards').count(), 'the reworded task reached the board')
+  assert.equal(await page.locator('.kanban, .list').getByText('Hire a designer').count(), 0)
+
+  // Pulse runs once, can be undone, and can be stopped.
+  await page.getByRole('button', { name: 'Pulse' }).click()
+  await page.getByLabel('When this is done').selectOption({ label: 'Print twenty word cards' })
+  await page.getByLabel('Add this task').fill('Cut out the cards')
+  await page.getByRole('button', { name: 'Turn on this rule' }).click()
+  await said('ran 0 of 1 time')
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await page.getByRole('button', { name: 'Mark Print twenty word cards done' }).click()
+  await said('Completed, and Pulse added 1 task.')
+  await page.locator('.list').getByText('Cut out the cards').waitFor()
+  await page.getByRole('button', { name: 'Reopen Print twenty word cards' }).click()
+  await page.getByRole('button', { name: 'Mark Print twenty word cards done' }).click()
+  await said(/^Completed\. /)
+  assert.equal(await page.locator('.list').getByText('Cut out the cards').count(), 1, 'the rule ran only once')
+  await page.getByRole('button', { name: 'Pulse' }).click()
+  await page.getByLabel('Add this task').fill('Write down what we learned')
+  await page.getByLabel('Runs at most').selectOption('20')
+  await page.getByRole('button', { name: 'Turn on this rule' }).click()
+  await said('ran 0 of 20 times')
+  await shot('15-pulse')
+  await page.getByRole('button', { name: 'Undo adding Cut out the cards' }).click()
+  await page.getByText('Undone', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Stop all' }).click()
+  await said(/^Off: ran 0 of 20/)
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await page.getByRole('button', { name: 'Mark Add songs done' }).click()
+  await said(/^Completed\. /)
+  assert.equal(await page.locator('.list').getByText('Write down what we learned').count(), 0, 'a stopped rule does nothing')
+
+  await page.locator('.list').getByRole('button', { name: /^Add songs/ }).first().click()
+  await page.getByRole('button', { name: 'Remove this task' }).click()
+  await page.getByText(/Removed tasks/).click()
+  assert.equal(await page.locator('.list').getByText('Add songs').count(), 0)
+  await shot('16-removed')
+  await page.getByRole('button', { name: 'Bring back Add songs' }).click()
+  await page.locator('.list .title').getByText('Add songs').waitFor()
 }
 
 const desktop = { viewport: { width: 1280, height: 800 }, acceptDownloads: true, colorScheme: 'dark' as const }
@@ -124,6 +221,7 @@ const browser: Browser = await chromium.launch({ executablePath: process.env.CHR
 const dir = mkdtempSync(join(tmpdir(), 'genesis-e2e-'))
 const cleanup: (() => unknown)[] = [() => rmSync(dir, { recursive: true, force: true })]
 try {
+  if (part !== 'phone') {
   // Server edition: the server is killed outright, the page says so, and it reconnects by itself.
   let server = await startServer(join(dir, 'desktop'))
   const ctx = await browser.newContext(desktop)
@@ -161,6 +259,17 @@ try {
   await guest.getByText('You can read here but not change anything.').waitFor()
   assert.equal(await guest.getByLabel('New task').count(), 0)
   assert.equal(await guest.locator('.tick:enabled').count(), 0)
+  // A reviewer can give an opinion on the plan, and only the owner can act on it.
+  await app(guest, 'HERO')
+  await guest.getByLabel('Plan from').selectOption({ index: 0 })
+  await guest.getByLabel('Reason').fill('Someone has to try it.')
+  await guest.getByLabel('Task to add').fill('Test it with one learner')
+  await guest.getByRole('button', { name: 'Record my point' }).click()
+  await guest.locator('.review').filter({ hasText: 'Ravi' }).getByText('Test it with one learner').waitFor()
+  assert.equal(await guest.locator('.review input[type=checkbox]').count(), 0)
+  assert.equal(await guest.getByRole('button', { name: 'Make a different plan' }).count(), 0)
+  await fits(guest, 'reviewer')
+  await guest.screenshot({ path: `${shots}/desktop-reviewer.png` })
   await app(guest, 'Copies')
   await guest.getByText('An owner has not allowed you to take copies').waitFor()
   // The owner removes them, and their next step is refused.
@@ -181,26 +290,29 @@ try {
   console.log('ok people')
   await ctx.close()
   await stopServer(server, 'SIGTERM')
+  }
 
+  if (part !== 'desktop') {
   // Browser edition: the whole browser closes and opens again on the same storage.
   const page = readFileSync('dist/browser/index.html')
   const http = createServer((_q, r) => { r.setHeader('Content-Type', 'text/html'); r.end(page) }).listen(4198, '127.0.0.1')
   cleanup.push(() => { http.close(); http.closeAllConnections() })
   await browser.close()
   const open = () => chromium.launchPersistentContext(join(dir, 'phone'), { ...phone, executablePath: process.env.CHROME })
-  let pctx = await open()
+  let pctx = kept = await open()
   await demo(pctx, 'phone', 'http://localhost:4198', async () => {
     await pctx.close()
-    pctx = await open()
+    pctx = kept = await open()
     const next = await pctx.newPage()
     wire(next)
     await next.goto('http://localhost:4198')
     return next
   })
   await pctx.close()
+  }
   assert.deepEqual(errors, [], 'no errors in the browser console')
-  console.log('The whole loop works on both editions')
+  console.log(`The whole loop works on ${part ?? 'both editions'}`)
 } catch (e) {
-  for (const [i, pg] of browser.contexts().flatMap(c => c.pages()).entries()) await pg.screenshot({ path: `${shots}/failed-${i}.png` }).catch(() => {})
+  for (const [i, pg] of [...browser.contexts(), ...(kept ? [kept] : [])].flatMap(c => c.pages()).entries()) await pg.screenshot({ path: `${shots}/failed-${part ?? ''}${i}.png` }).catch(() => {})
   throw e
 } finally { running?.removeAllListeners('exit'); running?.kill(); await browser.close().catch(() => {}); for (const f of cleanup) f() }

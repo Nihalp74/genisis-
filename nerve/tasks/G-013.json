@@ -2,10 +2,15 @@
   "id": "G-013",
   "phase": "Integrated release",
   "title": "HERO: planner and reviewer roles with visible disagreement",
-  "status": "todo",
+  "status": "done",
   "acceptance": [
     "Import a real manually supplied plan, show disagreement and approve selected changes"
   ],
-  "evidence": [],
-  "reviewed": "none"
+  "evidence": [
+    "packages/host/test/release3.test.ts",
+    "tests/e2e/loop.ts",
+    "apps/shell/src/views/hero.tsx",
+    "packages/hero/src/checks.ts"
+  ],
+  "reviewed": "self"
 }

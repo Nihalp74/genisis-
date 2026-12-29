@@ -46,10 +46,12 @@ export function Dialog({ title, onClose, children, side }: { title: string; onCl
   )
 }
 
-export function move(shell: Shell, t: TaskObject, status: TaskStatus) {
-  if (!shell.project || t.data.status === status) return Promise.resolve(undefined)
+export async function move(shell: Shell, t: TaskObject, status: TaskStatus): Promise<void> {
+  if (!shell.project || t.data.status === status) return
   const { done, total } = shell.project.progress
   const last = status === 'done' && done + 1 === total
-  return shell.act('task.move', { projectId: t.projectId, taskId: t.id, version: t.version, status },
-    status === 'done' ? (last ? 'Completed. That was the last task in this project.' : `Completed. ${done + 1} of ${total} done.`) : `Moved to ${STATUS[status]}.`)
+  const r = await shell.act('task.move', { projectId: t.projectId, taskId: t.id, version: t.version, status })
+  if (!r) return
+  if (r.ran) shell.say(`Completed, and Pulse added ${count(r.ran, 'task')}.`)
+  else shell.say(status === 'done' ? (last ? 'Completed. That was the last task in this project.' : `Completed. ${done + 1} of ${total} done.`) : `Moved to ${STATUS[status]}.`)
 }

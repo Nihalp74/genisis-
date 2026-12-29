@@ -1,12 +1,12 @@
 /** Who may do what in a workspace. The host asks here before every operation, so the interface is never the guard. */
 import { GenesisError } from '@genesis/contracts'
 
-/** reviewer reads. member also changes work. owner also manages people, backups and deletion. */
+/** reviewer reads and records findings on plans. member also changes work. owner also manages people, backups and deletion. */
 export type Role = 'owner' | 'member' | 'reviewer'
 export const ROLES: readonly Role[] = ['owner', 'member', 'reviewer']
 /** Taking a copy out of the workspace is sharing, so it is granted separately. Owners always have it. */
 export interface Grant { role: Role; canExport: boolean }
-export type Permission = 'read' | 'write' | 'export' | 'manage'
+export type Permission = 'read' | 'review' | 'write' | 'export' | 'manage'
 
 export interface Principal { id: string; name: string }
 /** The browser edition has one person and no accounts. */
@@ -14,13 +14,13 @@ export const LOCAL: Principal = { id: 'owner', name: 'You' }
 
 export function allows(g: Grant, p: Permission): boolean {
   if (g.role === 'owner') return true
-  if (p === 'read') return true
+  if (p === 'read' || p === 'review') return true
   if (p === 'write') return g.role === 'member'
   if (p === 'export') return g.canExport
   return false
 }
 const WHY: Record<Permission, string> = {
-  read: 'You cannot open this workspace.', write: 'You can read this workspace but not change it. Ask an owner for the member role.',
+  read: 'You cannot open this workspace.', review: 'You cannot review in this workspace.', write: 'You can read this workspace but not change it. Ask an owner for the member role.',
   export: 'An owner has not allowed you to take copies out of this workspace.', manage: 'Only an owner of this workspace can do that.',
 }
 /** No grant looks the same as no workspace, so nobody learns which ones exist. */

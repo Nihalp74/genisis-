@@ -1,6 +1,7 @@
 /** Shared contracts. Every other package depends on this one; it depends on nothing. */
 
-export const SCHEMA_VERSION = 1
+/** 2 adds notes, reviews, rules, runs and removed tasks. Version 1 files still open. */
+export const SCHEMA_VERSION = 2
 export const EXPORT_FORMAT = 'genesis.project'
 
 export const LIMITS = {
@@ -9,6 +10,9 @@ export const LIMITS = {
   messageText: 20_000,
   conversationText: 2_000_000,
   planItems: 100,
+  passages: 2000,
+  findings: 300,
+  ruleRuns: 20,
 } as const
 
 export type TaskStatus = 'todo' | 'doing' | 'done'
@@ -19,6 +23,10 @@ export interface ConversationSource { kind: 'paste' | 'file' | 'sample'; name?: 
 
 export interface ProjectData { title: string }
 export interface ConversationData { title: string; source: ConversationSource; messages: Message[] }
+/** A line or paragraph of a note. It keeps its id while its words stay the same. */
+export interface NotePassage { id: string; text: string }
+export interface NoteData { title: string; source: { kind: 'typed' | 'file'; name?: string }; passages: NotePassage[] }
+
 export interface PlanItem {
   id: string
   title: string
@@ -27,13 +35,35 @@ export interface PlanItem {
   quote: string
   /** Why it was proposed, in words a person can check. */
   reason: string
-  state: 'open' | 'accepted'
+  state: 'open' | 'accepted' | 'declined'
   taskId?: string
 }
 /** offline-rules is a fixed set of text rules. It is never a model. */
 export type PlanOrigin = 'offline-rules' | 'manual-import'
-export interface PlanData { conversationId: string; conversationVersion: number; origin: PlanOrigin; goal: string; items: PlanItem[] }
-export interface TaskData { title: string; status: TaskStatus; order: number }
+/** conversationId names the source, which is a conversation or a note. The name is kept so version 1 plans still read. */
+export interface PlanData { /** Who made a plan that was brought in by hand, in the person's words. */ author?: string; conversationId: string; conversationVersion: number; origin: PlanOrigin; goal: string; items: PlanItem[] }
+export interface TaskData { title: string; status: TaskStatus; order: number; removed?: true }
+
+export type Verdict = 'agree' | 'change' | 'drop' | 'add'
+export const VERDICTS: readonly Verdict[] = ['agree', 'change', 'drop', 'add']
+export interface Finding {
+  id: string
+  /** The plan item it is about. Null only for "add". */
+  itemId: string | null
+  verdict: Verdict
+  /** The proposed title, for "change" and "add". */
+  title?: string
+  passageId?: string
+  reason: string
+  state: 'open' | 'approved' | 'dismissed'
+}
+/** offline-checks compares a plan with its source by fixed rules. It is never a model. */
+export type ReviewOrigin = 'offline-checks' | 'manual-import' | 'person'
+export interface ReviewData { planId: string; planVersion: number; origin: ReviewOrigin; author: string; findings: Finding[] }
+
+/** One local automation: when a task is done, add another. taskId null means any task. */
+export interface RuleData { taskId: string | null; addTitle: string; limit: number; removed?: true }
+export interface RunData { ruleId: string; causeTaskId: string; taskId: string; state: 'done' | 'undone' }
 
 interface Base<K extends string, D> {
   id: string; projectId: string; kind: K; version: number
@@ -43,10 +73,23 @@ export type ProjectObject = Base<'project', ProjectData>
 export type ConversationObject = Base<'conversation', ConversationData>
 export type PlanObject = Base<'plan', PlanData>
 export type TaskObject = Base<'task', TaskData>
-export type GenesisObject = ProjectObject | ConversationObject | PlanObject | TaskObject
+export type NoteObject = Base<'note', NoteData>
+export type ReviewObject = Base<'review', ReviewData>
+export type RuleObject = Base<'rule', RuleData>
+export type RunObject = Base<'run', RunData>
+export type GenesisObject = ProjectObject | ConversationObject | PlanObject | TaskObject | NoteObject | ReviewObject | RuleObject | RunObject
+export type Kind = GenesisObject['kind']
+const KINDS: readonly Kind[] = ['project', 'conversation', 'plan', 'task', 'note', 'review', 'rule', 'run']
 
-/** derived_from points at a message in a conversation; accepted_from at an item in a plan. */
-export type EdgeType = 'proposed_from' | 'derived_from' | 'accepted_from'
+/** Anything tasks can come from, read the same way. */
+export type SourceObject = ConversationObject | NoteObject
+export interface Passage { id: string; text: string; speaker?: string; sentAt?: string }
+export const isSource = (o: GenesisObject | undefined): o is SourceObject => o?.kind === 'conversation' || o?.kind === 'note'
+export const passagesOf = (o: SourceObject): Passage[] => (o.kind === 'conversation' ? o.data.messages : o.data.passages)
+
+/** derived_from says a task came from a passage; linked_to that a person related it to one; accepted_from names the plan item. */
+export type EdgeType = 'proposed_from' | 'derived_from' | 'accepted_from' | 'linked_to' | 'reviews'
+const EDGE_TYPES: readonly EdgeType[] = ['proposed_from', 'derived_from', 'accepted_from', 'linked_to', 'reviews']
 export interface Edge {
   id: string; projectId: string; type: EdgeType
   from: string; to: string
@@ -60,10 +103,13 @@ export type Change = { op: 'put'; object: GenesisObject } | { op: 'link'; edge: 
 
 export type EventType =
   | 'project.created' | 'project.renamed' | 'conversation.collected' | 'plan.proposed'
-  | 'plan.accepted' | 'task.added' | 'task.renamed' | 'task.moved'
+  | 'plan.accepted' | 'task.added' | 'task.renamed' | 'task.moved' | 'task.removed' | 'task.returned' | 'task.linked'
+  | 'note.added' | 'note.edited' | 'review.recorded' | 'review.settled'
+  | 'rule.added' | 'rule.removed' | 'pulse.ran' | 'pulse.undone'
 export const EVENT_TYPES: readonly EventType[] = [
   'project.created', 'project.renamed', 'conversation.collected', 'plan.proposed',
-  'plan.accepted', 'task.added', 'task.renamed', 'task.moved',
+  'plan.accepted', 'task.added', 'task.renamed', 'task.moved', 'task.removed', 'task.returned', 'task.linked',
+  'note.added', 'note.edited', 'review.recorded', 'review.settled', 'rule.added', 'rule.removed', 'pulse.ran', 'pulse.undone',
 ]
 
 export interface GenesisEvent {
@@ -158,17 +204,48 @@ function checkPlanItem(v: unknown, p: string): PlanItem {
     id: id(r.id, `${p} id`), title: text(r.title, `${p} title`),
     messageId: r.messageId === null ? null : id(r.messageId, `${p} message`),
     quote: text(r.quote, `${p} quote`, LIMITS.messageText, 0), reason: text(r.reason, `${p} reason`, 500),
-    state: oneOf(r.state, ['open', 'accepted'] as const, `${p} state`),
+    state: oneOf(r.state, ['open', 'accepted', 'declined'] as const, `${p} state`),
   }
   if (r.taskId !== undefined) item.taskId = id(r.taskId, `${p} task`)
   if ((item.state === 'accepted') !== (item.taskId !== undefined)) bad(p, 'linked to a task exactly when accepted')
   return item
 }
 
+function onlyTrue(v: unknown, path: string): true { return v === true ? true : bad(path, 'true or absent') }
+export function checkPassages(v: unknown, path = 'Note'): NotePassage[] {
+  const seen = new Set<string>()
+  let total = 0
+  const out = list(v, path, LIMITS.passages).map((x, i) => {
+    const p = `${path} passage ${i + 1}`, r = record(x, p)
+    onlyKeys(r, ['id', 'text'], p)
+    const q = { id: id(r.id, `${p} id`), text: text(r.text, p, LIMITS.messageText) }
+    if (seen.has(q.id)) bad(`${p} id`, 'unique')
+    seen.add(q.id)
+    total += q.text.length
+    return q
+  })
+  if (!out.length) bad(path, 'filled in')
+  if (total > LIMITS.conversationText) bad(path, `at most ${LIMITS.conversationText} characters`)
+  return out
+}
+function checkFinding(v: unknown, p: string): Finding {
+  const r = record(v, p)
+  onlyKeys(r, ['id', 'itemId', 'verdict', 'title', 'passageId', 'reason', 'state'], p)
+  const f: Finding = {
+    id: id(r.id, `${p} id`), itemId: r.itemId === null ? null : id(r.itemId, `${p} item`), verdict: oneOf(r.verdict, VERDICTS, `${p} verdict`),
+    reason: text(r.reason, `${p} reason`, 500), state: oneOf(r.state, ['open', 'approved', 'dismissed'] as const, `${p} state`),
+  }
+  if (r.title !== undefined) f.title = text(r.title, `${p} title`)
+  if (r.passageId !== undefined) f.passageId = id(r.passageId, `${p} passage`)
+  if ((f.verdict === 'add') !== (f.itemId === null)) bad(p, 'about a plan item unless it adds one')
+  if ((f.verdict === 'add' || f.verdict === 'change') !== (f.title !== undefined)) bad(p, 'given a title exactly when it adds or changes a task')
+  return f
+}
+
 export function checkObject(v: unknown, path = 'Object'): GenesisObject {
   const r = record(v, path)
   onlyKeys(r, ['id', 'projectId', 'kind', 'version', 'createdAt', 'updatedAt', 'data'], path)
-  const kind = oneOf(r.kind, ['project', 'conversation', 'plan', 'task'] as const, `${path} kind`)
+  const kind = oneOf(r.kind, KINDS, `${path} kind`)
   const base = {
     id: id(r.id, `${path} id`), projectId: id(r.projectId, `${path} project`), version: int(r.version, `${path} version`, 1),
     createdAt: when(r.createdAt, `${path} created`), updatedAt: when(r.updatedAt, `${path} updated`),
@@ -182,16 +259,47 @@ export function checkObject(v: unknown, path = 'Object'): GenesisObject {
       onlyKeys(d, ['title', 'source', 'messages'], path)
       return { ...base, kind, data: { title: text(d.title, `${path} title`), source: checkSource(d.source), messages: checkMessages(d.messages) } }
     case 'plan':
-      onlyKeys(d, ['conversationId', 'conversationVersion', 'origin', 'goal', 'items'], path)
+      onlyKeys(d, ['author', 'conversationId', 'conversationVersion', 'origin', 'goal', 'items'], path)
       return { ...base, kind, data: {
+        ...(d.author !== undefined && { author: text(d.author, `${path} author`, 60) }),
         conversationId: id(d.conversationId, `${path} conversation`), conversationVersion: int(d.conversationVersion, `${path} conversation version`, 1),
         origin: oneOf(d.origin, ['offline-rules', 'manual-import'] as const, `${path} origin`), goal: text(d.goal, `${path} goal`, 500, 0),
         items: list(d.items, `${path} items`, LIMITS.planItems).map((x, i) => checkPlanItem(x, `${path} item ${i + 1}`)),
       } }
     case 'task':
-      onlyKeys(d, ['title', 'status', 'order'], path)
-      return { ...base, kind, data: { title: text(d.title, `${path} title`), status: oneOf(d.status, TASK_STATUSES, `${path} status`), order: int(d.order, `${path} order`) } }
+      onlyKeys(d, ['title', 'status', 'order', 'removed'], path)
+      return { ...base, kind, data: { title: text(d.title, `${path} title`), status: oneOf(d.status, TASK_STATUSES, `${path} status`), order: int(d.order, `${path} order`), ...(d.removed !== undefined && { removed: onlyTrue(d.removed, `${path} removed`) }) } }
+    case 'note': {
+      onlyKeys(d, ['title', 'source', 'passages'], path)
+      const s = record(d.source, `${path} source`)
+      onlyKeys(s, ['kind', 'name'], `${path} source`)
+      return { ...base, kind, data: {
+        title: text(d.title, `${path} title`), passages: checkPassages(d.passages),
+        source: { kind: oneOf(s.kind, ['typed', 'file'] as const, `${path} source`), ...(s.name !== undefined && { name: text(s.name, `${path} file name`) }) },
+      } }
+    }
+    case 'review':
+      onlyKeys(d, ['planId', 'planVersion', 'origin', 'author', 'findings'], path)
+      return { ...base, kind, data: {
+        planId: id(d.planId, `${path} plan`), planVersion: int(d.planVersion, `${path} plan version`, 1),
+        origin: oneOf(d.origin, ['offline-checks', 'manual-import', 'person'] as const, `${path} origin`), author: text(d.author, `${path} author`, 60),
+        findings: list(d.findings, `${path} findings`, LIMITS.findings).map((x, i) => checkFinding(x, `${path} finding ${i + 1}`)),
+      } }
+    case 'rule':
+      onlyKeys(d, ['taskId', 'addTitle', 'limit', 'removed'], path)
+      return { ...base, kind, data: {
+        taskId: d.taskId === null ? null : id(d.taskId, `${path} task`), addTitle: text(d.addTitle, `${path} title`), limit: ruleLimit(d.limit),
+        ...(d.removed !== undefined && { removed: onlyTrue(d.removed, `${path} removed`) }),
+      } }
+    case 'run':
+      onlyKeys(d, ['ruleId', 'causeTaskId', 'taskId', 'state'], path)
+      return { ...base, kind, data: { ruleId: id(d.ruleId, `${path} rule`), causeTaskId: id(d.causeTaskId, `${path} cause`), taskId: id(d.taskId, `${path} task`), state: oneOf(d.state, ['done', 'undone'] as const, `${path} state`) } }
   }
+}
+
+export function ruleLimit(v: unknown): number {
+  const n = int(v, 'The number of runs', 1)
+  return n <= LIMITS.ruleRuns ? n : bad('The number of runs', `at most ${LIMITS.ruleRuns}`)
 }
 
 export function checkEdge(v: unknown, path = 'Link'): Edge {
@@ -199,7 +307,7 @@ export function checkEdge(v: unknown, path = 'Link'): Edge {
   onlyKeys(r, ['id', 'projectId', 'type', 'from', 'to', 'toVersion', 'locator'], path)
   const e: Edge = {
     id: id(r.id, `${path} id`), projectId: id(r.projectId, `${path} project`),
-    type: oneOf(r.type, ['proposed_from', 'derived_from', 'accepted_from'] as const, `${path} type`),
+    type: oneOf(r.type, EDGE_TYPES, `${path} type`),
     from: id(r.from, `${path} from`), to: id(r.to, `${path} to`), toVersion: int(r.toVersion, `${path} version`, 1),
   }
   if (r.locator !== undefined) e.locator = id(r.locator, `${path} locator`)

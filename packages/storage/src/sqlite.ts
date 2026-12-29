@@ -17,7 +17,13 @@ export function migrate(db: DatabaseSync, path: string, steps: string[]): void {
   const used = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table'").get() !== undefined
   const copy = `${path}.before-update-${v}`
   if (used && !existsSync(copy)) db.prepare('VACUUM INTO ?').run(copy)
-  for (let i = v; i < steps.length; i++) transact(db, () => db.exec(`${steps[i]}; PRAGMA user_version = ${i + 1};`))
+  // Rebuilding a table others point at would cascade, so links are checked at the end of each step instead.
+  db.exec('PRAGMA foreign_keys = OFF')
+  for (let i = v; i < steps.length; i++) transact(db, () => {
+    db.exec(`${steps[i]}; PRAGMA user_version = ${i + 1};`)
+    if (db.prepare('PRAGMA foreign_key_check').get()) throw new GenesisError('corrupt', 'The update found broken links, so nothing was changed.')
+  })
+  db.exec('PRAGMA foreign_keys = ON')
 }
 
 const MIGRATIONS = [`
@@ -37,11 +43,22 @@ const MIGRATIONS = [`
     body TEXT NOT NULL CHECK (json_valid(body))) STRICT;
   CREATE INDEX edge_project ON edge(project_id);
   CREATE TABLE meta (key TEXT PRIMARY KEY, body TEXT NOT NULL CHECK (json_valid(body))) STRICT;
+`, `
+  -- Kinds are checked by the contracts, so a new kind no longer needs a new table.
+  CREATE TABLE object_new (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, version INTEGER NOT NULL CHECK (version > 0), body TEXT NOT NULL CHECK (json_valid(body))) STRICT;
+  INSERT INTO object_new SELECT id, project_id, kind, version, body FROM object ORDER BY rowid;
+  DROP TABLE object;
+  ALTER TABLE object_new RENAME TO object;
+  CREATE INDEX object_project ON object(project_id);
 `]
 
 export class SqliteStore implements ProfileStore {
   #db: DatabaseSync
+  #path: string
   constructor(path: string) {
+    this.#path = path
     this.#db = new DatabaseSync(path)
     migrate(this.#db, path, MIGRATIONS)
   }
@@ -87,6 +104,8 @@ export class SqliteStore implements ProfileStore {
   async remove(id: string) {
     this.#tx(() => { this.#db.prepare('DELETE FROM project WHERE id = ?').run(id) })
     this.#db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    // Copies made before an update still hold the project, so they go with it.
+    for (let v = 0; v < MIGRATIONS.length; v++) rmSync(`${this.#path}.before-update-${v}`, { force: true })
   }
   async getMeta(k: string) {
     const r = this.#db.prepare('SELECT body FROM meta WHERE key = ?').get(k) as { body: string } | undefined
@@ -144,7 +163,7 @@ export class SqliteRegistry implements ProfileRegistry {
     await this.#open.get(id)?.close()
     this.#open.delete(id)
     this.db.prepare('DELETE FROM profile WHERE id = ?').run(id)
-    for (const x of ['', '-wal', '-shm']) rmSync(this.file(id) + x, { force: true })
+    for (const x of ['', '-wal', '-shm', ...MIGRATIONS.map((_, v) => `.before-update-${v}`)]) rmSync(this.file(id) + x, { force: true })
   }
   file(id: string) { return join(this.#dir, `${id}.sqlite`) }
   async create(p: Profile) { this.db.prepare('INSERT INTO profile (id, name, created_at) VALUES (?, ?, ?)').run(p.id, p.name, p.createdAt) }

@@ -46,7 +46,7 @@ test('every operation refuses an outsider, and each role gets exactly its rights
     if (name === 'workspace.leave') continue
     const refused = async (p: Principal) => (await code(p)) === 'denied'
     assert.equal(await refused(people.member), need === 'manage' || need === 'export', `member, ${name}`)
-    assert.equal(await refused(people.reviewer), need !== 'read', `reviewer, ${name}`)
+    assert.equal(await refused(people.reviewer), need !== 'read' && need !== 'review', `reviewer, ${name}`)
     assert.equal(await refused(people.exporter), need === 'manage' || need === 'write', `reviewer who may take copies, ${name}`)
     assert.equal(await refused(ann), false, `owner, ${name}`)
   }

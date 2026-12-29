@@ -2,11 +2,11 @@
 
 Turn a conversation into finished work, and keep every task tied to the words it came from.
 
-Version 0.2.0 covers eight of the 144 applications in the Genesis master specification: Home, HERO, Tasks, Projects, Atlas, Backup, Identity and Organization Manager. The rest do not exist yet. `npm run nerve` lists what is done and what comes next.
+Version 0.3.0 covers nine of the 144 applications in the Genesis master specification: Home, HERO, Tasks, Projects, Atlas, Pulse, Backup, Identity and Organization Manager. The rest do not exist yet. `npm run nerve` lists what is done and what comes next.
 
 ## Use it on Windows
 
-Unzip `Genesis-0.2.0-windows-x64.zip` and double-click **Install Genesis**, or **Start Genesis** to run it without installing. Nothing else is needed.
+Unzip `Genesis-0.3.0-windows-x64.zip` and double-click **Install Genesis**, or **Start Genesis** to run it without installing. Nothing else is needed.
 
 ## Work on it
 
@@ -31,7 +31,7 @@ npm run nerve        # what is done, what is next, what is unverified
 | `packages/contracts` | Object, event and export formats, and the checks on untrusted input |
 | `packages/kernel` | Commands, history, replay and who may do what |
 | `packages/identity` | Roles, and what each may do |
-| `packages/hero` | Reading conversations, offline planning rules, plans pasted in by hand |
+| `packages/hero` | Reading conversations, offline planning rules and checks, plans and reviews pasted in by hand |
 | `packages/atlas` | Tracing a task to its source |
 | `packages/transfer` | Export, inspection and restore |
 | `packages/storage` | SQLite, IndexedDB and in-memory storage behind one interface |
@@ -42,6 +42,6 @@ npm run nerve        # what is done, what is next, what is unverified
 ## What to know
 
 - Your work stays on the device. Genesis makes no network requests of its own, and the server answers only this computer.
-- The offline planner is a set of text rules, not an AI model.
+- The offline planner and the offline checks are fixed text rules, not an AI model.
 - The server edition has accounts. The browser edition has one person and no password, because a browser page cannot protect its own storage.
 - Files on disk are not encrypted. Copies are encrypted only when you give them a password, and a lost password cannot be recovered.

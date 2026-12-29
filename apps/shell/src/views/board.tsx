@@ -4,7 +4,7 @@ import type { Trace } from '@genesis/atlas'
 import type { Shell } from '../app.tsx'
 import { Dialog, Icon, STATUS, count, move, when } from '../parts.tsx'
 
-const VIEWS = [['list', 'List'], ['kanban', 'Kanban'], ['history', 'History']] as const
+const VIEWS = [['list', 'List'], ['kanban', 'Kanban'], ['pulse', 'Pulse'], ['history', 'History']] as const
 
 export function Board({ shell }: { shell: Shell }) {
   const { project, capsule, go } = shell
@@ -19,10 +19,11 @@ export function Board({ shell }: { shell: Shell }) {
         <div class="tabs" role="group" aria-label="View">{VIEWS.map(([v, name]) => <button key={v} type="button" aria-pressed={capsule.view === v} onClick={() => go({ view: v })}>{name}</button>)}</div>
         {shell.canWrite && <button type="button" class="icon-button" aria-label="Project settings" onClick={() => setSettings(true)}><Icon name="more" /></button>}
       </div>
-      {capsule.view === 'history' ? <History shell={shell} /> : <>
-        {p.tasks.length === 0 && <p class="lead">No tasks yet. <button type="button" class="link" onClick={() => go({ app: 'hero' })}>{p.plans.length ? 'Review the plan in HERO' : 'Plan the conversation in HERO'}</button> or add one below.</p>}
+      {capsule.view === 'history' ? <History shell={shell} /> : capsule.view === 'pulse' ? <Pulse shell={shell} /> : <>
+        {p.tasks.length === 0 && <p class="lead">No tasks yet. <button type="button" class="link" onClick={() => go({ app: 'hero' })}>{p.plans.length ? 'Review the plan in HERO' : 'Make a plan in HERO'}</button> or add one below.</p>}
         {p.tasks.length > 0 && (capsule.view === 'list' ? <List shell={shell} traces={traces} /> : <Kanban shell={shell} traces={traces} />)}
         {shell.canWrite && <AddTask shell={shell} />}
+        {p.removed.length > 0 && <details class="more"><summary>Removed tasks ({p.removed.length})</summary><ul class="rows">{p.removed.map(t => <li key={t.id}><span>{t.data.title}</span><button type="button" disabled={shell.busy || shell.offline || !shell.canWrite} aria-label={`Bring back ${t.data.title}`} onClick={() => shell.act('task.return', { projectId: p.id, taskId: t.id }, 'Task brought back.')}>Bring back</button></li>)}</ul></details>}
       </>}
       {task && <TaskPanel key={task.id} shell={shell} task={task} trace={traces.get(task.id)} />}
       {settings && <Settings shell={shell} onClose={() => setSettings(false)} />}
@@ -30,7 +31,7 @@ export function Board({ shell }: { shell: Shell }) {
   )
 }
 
-const Origin = ({ trace }: { trace: Trace | undefined }) => <span class="origin">{trace?.source ? <><b>{trace.source.message.speaker}</b> {trace.plan?.item.quote || trace.source.message.text}</> : trace?.plan ? 'From a plan, with no message named' : 'Added by hand'}</span>
+const Origin = ({ trace }: { trace: Trace | undefined }) => <span class="origin">{trace?.source ? <><b>{trace.source.passage.speaker ?? trace.source.title}</b> {trace.plan?.item.quote || trace.source.passage.text}</> : trace?.plan ? 'From a plan, with no message named' : 'Added by hand'}</span>
 
 function List({ shell, traces }: { shell: Shell; traces: Map<string, Trace> }) {
   return (
@@ -97,11 +98,43 @@ function TaskPanel({ shell, task, trace }: { shell: Shell; task: TaskObject; tra
       <div class="tabs" role="group" aria-label="Status">{TASK_STATUSES.map(s => <button key={s} type="button" disabled={off} aria-pressed={task.data.status === s} onClick={() => move(shell, task, s)}>{STATUS[s]}</button>)}</div>
       <h2>Where it came from</h2>
       {trace?.source ? <>
-        <blockquote class="source"><b>{trace.source.message.speaker}</b> {trace.source.message.text}</blockquote>
-        <p class="quiet">Message {trace.source.position} of “{trace.source.conversationTitle}”{trace.source.message.sentAt && `, sent ${trace.source.message.sentAt}`}. {trace.plan?.item.reason}.</p>
+        <blockquote class="source">{trace.source.passage.speaker && <b>{trace.source.passage.speaker}</b>} {trace.source.passage.text}</blockquote>
+        <p class="quiet">{trace.source.kind === 'note' ? 'Line' : 'Message'} {trace.source.position} of “{trace.source.title}”{trace.source.passage.sentAt && `, sent ${trace.source.passage.sentAt}`}. {trace.source.gone && 'The note has changed since, and these words are no longer in it. '}{trace.plan && `${trace.plan.item.reason.replace(/\.$/, '')}.`}</p>
         <button type="button" onClick={() => shell.go({ app: 'atlas' })}>Show in Atlas</button>
       </> : <p>{trace?.plan ? 'It was in a plan you accepted, but the plan named no message.' : 'You added this one by hand.'}</p>}
+      {trace && trace.links.length > 0 && <><h2>Also tied to</h2>{trace.links.map(l => <blockquote key={l.passage.id} class="source"><b>{l.passage.speaker ?? l.title}</b> {l.passage.text}</blockquote>)}</>}
+      <button type="button" class="link" disabled={off} onClick={async () => { if (await shell.act('task.remove', { projectId: task.projectId, taskId: task.id, version: task.version }, 'Task removed. You can bring it back from the board.') !== undefined) close() }}>Remove this task</button>
     </Dialog>
+  )
+}
+
+function Pulse({ shell }: { shell: Shell }) {
+  const p = shell.project!
+  const [title, setTitle] = useState('')
+  const [cause, setCause] = useState('')
+  const [limit, setLimit] = useState(1)
+  const off = shell.busy || shell.offline || !shell.canWrite
+  const name = (id: string) => [...p.tasks, ...p.removed].find(t => t.id === id)?.data.title ?? 'a task'
+  const runs = [...p.runs].reverse()
+  return (
+    <div class="pulse">
+      <p class="lead">Pulse adds a follow-up task when another task is done. It works only inside this project and only while a rule is on.</p>
+      {shell.canWrite && <form class="rule" onSubmit={async e => { e.preventDefault(); if (await shell.act('rule.add', { projectId: p.id, taskId: cause || null, addTitle: title, limit }, 'Rule is on.')) { setTitle(''); setCause('') } }}>
+        <label class="field">When this is done<select value={cause} onChange={e => setCause(e.currentTarget.value)}><option value="">Any task</option>{p.tasks.filter(t => t.data.status !== 'done').map(t => <option key={t.id} value={t.id}>{t.data.title}</option>)}</select></label>
+        <label class="field">Add this task<input value={title} maxLength={200} placeholder="Check {task} with a friend" onInput={e => setTitle(e.currentTarget.value)} /></label>
+        <label class="field">Runs at most<select value={limit} onChange={e => setLimit(Number(e.currentTarget.value))}><option value={1}>Once</option><option value={5}>5 times</option><option value={20}>20 times</option></select></label>
+        <button class="primary" disabled={off || !title.trim()}>Turn on this rule</button>
+      </form>}
+      {p.rules.length > 0 && <><div class="heading"><h2>Rules</h2><button type="button" class="danger" disabled={off || !p.rules.some(r => r.on)} onClick={() => shell.act('rules.stop', {}, 'Every rule in this workspace is off.')}>Stop all</button></div>
+        <ul class="rows">{p.rules.map(r => {
+          const used = p.runs.filter(x => x.data.ruleId === r.id).length, spent = used >= r.data.limit
+          return <li key={r.id}><span>When {r.data.taskId ? `“${name(r.data.taskId)}”` : 'any task'} is done, add “{r.data.addTitle}” <span class="quiet">{spent ? 'Finished: ' : r.on ? 'On: ' : 'Off: '}ran {used} of {count(r.data.limit, 'time')}</span></span>
+            {!spent && <button type="button" disabled={off} aria-pressed={r.on} onClick={() => shell.act('rule.set', { projectId: p.id, ruleId: r.id, on: !r.on }, r.on ? 'Rule is off.' : 'Rule is on.')}>{r.on ? 'Turn off' : 'Turn on'}</button>}
+            <button type="button" disabled={off} aria-label={`Delete the rule that adds ${r.data.addTitle}`} onClick={() => shell.act('rule.remove', { projectId: p.id, ruleId: r.id }, 'Rule deleted.')}>Delete</button></li>
+        })}</ul></>}
+      {runs.length > 0 && <><h2>What Pulse did</h2><ul class="rows">{runs.map(r => <li key={r.id}><span>Added “{name(r.data.taskId)}” after “{name(r.data.causeTaskId)}” <span class="quiet">{when(r.createdAt)}</span></span>
+        {r.data.state === 'undone' ? <span class="quiet">Undone</span> : <button type="button" disabled={off} aria-label={`Undo adding ${name(r.data.taskId)}`} onClick={() => shell.act('run.undo', { projectId: p.id, runId: r.id }, 'Undone.')}>Undo</button>}</li>)}</ul></>}
+    </div>
   )
 }
 

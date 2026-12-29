@@ -10,6 +10,7 @@ const maker = (name: string) => (name === 'You' || !name ? 'you' : name)
 /** Apps that do not fit in the dock on a phone. */
 export const LAUNCH: { app: AppName; name: string; about: string }[] = [
   { app: 'forge', name: 'FORGE', about: 'Make your own checklist app' },
+  { app: 'cosmos', name: 'Cosmos', about: 'A small town to experiment with' },
   { app: 'copies', name: 'Copies', about: 'Save or restore a project' },
   { app: 'workspace', name: 'Workspace', about: 'People, backups and settings' },
 ]
@@ -72,9 +73,11 @@ function Runner({ shell, installId }: { shell: Shell; installId: string }) {
   const projectId = shell.project?.id ?? null
   const [open, setOpen] = useState<OpenApp | null>(null)
   const [leaving, setLeaving] = useState(false)
+  const removed = useRef(false)
   const live = useRef<{ version: number; waiting: Filled | null; timer?: ReturnType<typeof setTimeout>; line: Promise<unknown> }>({ version: 0, waiting: null, line: Promise.resolve() })
 
   const load = useCallback(async () => {
+    if (removed.current) return
     try { const o = await client.ask(w.id, 'apps.open', { installId, projectId }); live.current.version = o.app.version; live.current.waiting = null; setOpen(o) } catch (e) { fail(e); if ((e as { code?: string }).code === 'not-found') go({ installId: null }) }
   }, [client, w.id, installId, projectId, fail, go])
   /** Saves what is waiting. Saves go one after another, so each knows the version it follows. */
@@ -127,7 +130,7 @@ function Runner({ shell, installId }: { shell: Shell; installId: string }) {
       {leaving && <Dialog title={`Remove ${app.def.name}`} onClose={() => setLeaving(false)}>
         <h2>Remove {app.def.name}?</h2>
         <p>This deletes what was filled in{app.past.length > 0 && ', including finished lists'}. Tasks it added stay on the board. You can install it again while it is in the catalog.</p>
-        <p class="actions"><button type="button" class="danger" onClick={async () => { live.current.waiting = null; clearTimeout(live.current.timer); if (await shell.act('apps.remove', { installId }, `${app.def.name} is removed.`) !== undefined) go({ installId: null }) }}>Remove app</button><button type="button" onClick={() => setLeaving(false)}>Keep it</button></p>
+        <p class="actions"><button type="button" class="danger" onClick={async () => { live.current.waiting = null; clearTimeout(live.current.timer); removed.current = true; if (await shell.act('apps.remove', { installId }, `${app.def.name} is removed.`) !== undefined) go({ installId: null }); else removed.current = false }}>Remove app</button><button type="button" onClick={() => setLeaving(false)}>Keep it</button></p>
       </Dialog>}
     </section>
   )

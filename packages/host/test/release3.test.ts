@@ -159,7 +159,7 @@ test('two apps come back as they were arranged, and a view saved before 0.4.0 st
   const { projectId } = await ask('note.add', { title: 'N', text: 'One line' })
   const old = { app: 'board', view: 'list', projectId, taskId: null, draft: { title: '', text: '' } }
   await ask('capsule.save', old as never)
-  assert.deepEqual(await ask('capsule.get', {}), { ...old, beside: null, split: 50, installId: null, draftId: null })
+  assert.deepEqual(await ask('capsule.get', {}), { ...old, beside: null, split: 50, installId: null, draftId: null, worldId: null })
   await ask('capsule.save', { ...await ask('capsule.get', {}), beside: 'atlas', split: 62 })
   const now = await ask('capsule.get', {})
   assert.deepEqual([now.app, now.beside, now.split], ['board', 'atlas', 62])

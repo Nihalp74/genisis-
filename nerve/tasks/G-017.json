@@ -2,12 +2,17 @@
   "id": "G-017",
   "phase": "Integrated release",
   "title": "Cosmos: run, save, branch and replay the town experiment",
-  "status": "todo",
+  "status": "done",
   "acceptance": [
     "Identical replays end in the same state",
     "Changing one branch cannot affect another",
     "The town is visible as a scene"
   ],
-  "evidence": [],
-  "reviewed": "none"
+  "evidence": [
+    "packages/cosmos/test/cosmos.test.ts",
+    "packages/host/test/cosmos.test.ts",
+    "apps/shell/src/views/cosmos.tsx",
+    "tests/e2e/loop.ts"
+  ],
+  "reviewed": "self"
 }

@@ -2,6 +2,16 @@
 
 Every change to the software gets a new version here, in `package.json` and on screen.
 
+## 0.6.0
+
+29 December 2026. Cosmos, and the first integrated release is complete.
+
+- Cosmos: an invented town with twelve people, a school, a workshop and a library. Let it run, look back at any moment, change when the library closes, and branch it.
+- A branch can be compared with the town it came from. Any town can be lived again from its seed to check that it ends the same.
+- An experiment repeats longer library hours over 5 to 30 towns and shows visits, queues, staff hours, the variation and the assumptions.
+- A town left running lives at most one day while you are away, and says what was skipped.
+- Fixed: removing an app also showed the error “That app is not installed here”.
+
 ## 0.5.1
 
 29 December 2026.

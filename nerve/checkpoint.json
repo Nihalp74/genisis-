@@ -1,7 +1,7 @@
 {
-  "version": "0.5.1",
+  "version": "0.6.0",
   "updated": "2026-12-29",
-  "next": "G-017",
+  "next": "G-018",
   "verify": [
     "npm ci",
     "npm run check",
@@ -14,7 +14,8 @@
     "Plans and reviews pasted into HERO in tests were written for the tests; none has come from a real assistant yet",
     "All reviews so far are self-review; the specification asks for five independent testers before a wider release",
     "The Windows program is unsigned, because a certificate costs money",
-    "Files on disk are not encrypted by Genesis"
+    "Files on disk are not encrypted by Genesis",
+    "Nobody outside this work has used the first release yet, so time to a first finished project is unknown"
   ],
   "openQuestions": []
 }

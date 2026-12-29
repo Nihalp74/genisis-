@@ -1,0 +1,12 @@
+{
+  "id": "G-018",
+  "phase": "05 ATLAS",
+  "title": "Search across projects, notes and history",
+  "status": "todo",
+  "acceptance": [
+    "Find words in any project the person may read, and none they may not",
+    "Each result opens at its place"
+  ],
+  "evidence": [],
+  "reviewed": "none"
+}

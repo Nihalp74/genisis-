@@ -141,7 +141,7 @@ function Plan({ shell, plan }: { shell: Shell; plan: PlanObject }) {
   const picks = open.filter(i => !skip.has(i.id)).map(i => ({ itemId: i.id, title: titles[i.id] ?? i.title }))
   async function accept() {
     const r = await shell.act('plan.accept', { projectId: plan.projectId, planId: plan.id, version: plan.version, picks }, `${count(picks.length, 'task')} accepted.`)
-    if (r) shell.go({ app: 'board', taskId: null })
+    if (r) shell.go(now => ({ app: 'board', taskId: null, view: now.view === 'kanban' ? 'kanban' : 'list' }))
   }
   return (
     <div class="plan">

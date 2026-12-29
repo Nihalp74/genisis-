@@ -2,11 +2,11 @@
 
 Turn a conversation into finished work, and keep every task tied to the words it came from.
 
-Version 0.5.0 covers eleven of the 144 applications in the Genesis master specification: Home, HERO, Tasks, Projects, Atlas, Pulse, Forge, Marketplace, Backup, Identity and Organization Manager. The rest do not exist yet. `npm run nerve` lists what is done and what comes next.
+Version 0.5.1 covers eleven of the 144 applications in the Genesis master specification: Home, HERO, Tasks, Projects, Atlas, Pulse, Forge, Marketplace, Backup, Identity and Organization Manager. The rest do not exist yet. `npm run nerve` lists what is done and what comes next.
 
 ## Use it on Windows
 
-Unzip `Genesis-0.5.0-windows-x64.zip` and double-click **Install Genesis**, or **Start Genesis** to run it without installing. Nothing else is needed.
+Unzip `Genesis-0.5.1-windows-x64.zip` and double-click **Install Genesis**, or **Start Genesis** to run it without installing. Nothing else is needed.
 
 ## Work on it
 

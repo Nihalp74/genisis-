@@ -2,6 +2,12 @@
 
 Every change to the software gets a new version here, in `package.json` and on screen.
 
+## 0.5.1
+
+29 December 2026.
+
+- Fixed: after accepting a plan, the board could open on History or Pulse instead of showing the new tasks.
+
 ## 0.5.0
 
 29 December 2026. Make, install and use your own checklist apps.

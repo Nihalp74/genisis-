@@ -1,11 +1,14 @@
 {
   "id": "G-011",
   "phase": "Integrated release",
-  "title": "Organization: two isolated sample workspaces",
-  "status": "todo",
+  "title": "Organization: isolated workspaces with real accounts",
+  "status": "done",
   "acceptance": [
     "Switch between two workspaces and show denied access across them"
   ],
-  "evidence": [],
-  "reviewed": "none"
+  "evidence": [
+    "packages/host/test/people.test.ts",
+    "apps/shell/src/views/workspace.tsx"
+  ],
+  "reviewed": "self"
 }

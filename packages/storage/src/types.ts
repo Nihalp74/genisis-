@@ -27,6 +27,9 @@ export interface Profile { id: string; name: string; createdAt: string }
 export interface ProfileRegistry {
   list(): Promise<Profile[]>
   create(p: Profile): Promise<void>
+  rename(id: string, name: string): Promise<void>
+  /** Deletes the workspace and everything in it. */
+  remove(id: string): Promise<void>
   open(id: string): Promise<ProfileStore>
   close(): Promise<void>
 }

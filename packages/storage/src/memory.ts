@@ -24,9 +24,11 @@ export class MemoryRegistry implements ProfileRegistry {
   #stores = new Map<string, MemoryStore>()
   async list() { return [...this.#profiles] }
   async create(p: Profile) { this.#profiles.push(p); this.#stores.set(p.id, new MemoryStore()) }
+  async rename(id: string, name: string) { this.#profiles = this.#profiles.map(p => (p.id === id ? { ...p, name } : p)) }
+  async remove(id: string) { this.#profiles = this.#profiles.filter(p => p.id !== id); this.#stores.delete(id) }
   async open(id: string) {
     const s = this.#stores.get(id)
-    if (!s) throw new GenesisError('not-found', 'That profile does not exist.')
+    if (!s) throw new GenesisError('not-found', 'That workspace does not exist.')
     return s
   }
   async close() {}

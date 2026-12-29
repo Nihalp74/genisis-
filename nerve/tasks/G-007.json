@@ -1,0 +1,18 @@
+{
+  "id": "G-007",
+  "phase": "02 IDENTITY",
+  "title": "Accounts, shared workspaces and roles enforced in the service",
+  "status": "done",
+  "acceptance": [
+    "Every operation is refused to outsiders and to roles without the right, checked for all of them",
+    "Removing a person works on their next request",
+    "Passwords, sessions and codes are stored only as hashes"
+  ],
+  "evidence": [
+    "packages/identity/src/index.ts",
+    "packages/storage/src/directory.ts",
+    "packages/host/test/people.test.ts",
+    "apps/server/test/server.test.ts"
+  ],
+  "reviewed": "self"
+}

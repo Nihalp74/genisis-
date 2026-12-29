@@ -4,14 +4,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHost, type CallName, type Calls, type Host } from '../src/index.ts'
+import { LOCAL } from '@genesis/identity'
 import { MemoryRegistry } from '@genesis/storage/memory'
 import { SqliteRegistry } from '@genesis/storage/sqlite'
 import type { ProfileRegistry } from '@genesis/storage/types'
 import { SAMPLE_CONVERSATION, SAMPLE_TITLE } from '@genesis/hero'
+import { openSealed, sealCopy } from '@genesis/transfer'
 import type { ProjectExport } from '@genesis/contracts'
 
 export async function ask<N extends CallName>(h: Host, p: string, name: N, args: Calls[N][0]): Promise<Calls[N][1]> {
-  const r = await h.call(p, name, args)
+  const r = await h.call(LOCAL, p, name, args)
   if (!r.ok) throw Object.assign(new Error(r.error.message), { code: r.error.code })
   return r.result as Calls[N][1]
 }
@@ -22,7 +24,7 @@ async function build(h: Host, p: string) {
   const { taskIds } = await ask(h, p, 'plan.accept', { projectId, planId, version: 1, picks: plan.data.items.slice(0, 3).map(i => ({ itemId: i.id, title: i.title })) })
   return { projectId, conversationId, planId, taskIds, plan }
 }
-const main = async (h: Host) => (await ask(h, '', 'profiles.list', {}))[0]!.id
+const main = async (h: Host) => (await ask(h, '', 'workspaces.list', {}))[0]!.id
 
 for (const engine of ['memory', 'sqlite'] as const) {
   test(`first demonstration on ${engine}`, async () => {
@@ -49,7 +51,7 @@ for (const engine of ['memory', 'sqlite'] as const) {
       assert.equal(v.progress.done, 1)
 
       const file = JSON.parse(JSON.stringify(await ask(h, p, 'copy.export', { projectId }))) as ProjectExport
-      const clean = await ask(h, p, 'profiles.create', { name: 'Clean' })
+      const clean = await ask(h, p, 'workspaces.create', { name: 'Clean' })
       assert.deepEqual(await ask(h, clean.id, 'projects.list', {}), [])
       assert.equal((await ask(h, clean.id, 'copy.inspect', { file })).relation, 'new')
       assert.deepEqual(await ask(h, clean.id, 'projects.list', {}), [], 'looking at a file stores nothing')
@@ -90,7 +92,7 @@ test('an altered copy is refused and nothing is stored', async () => {
   const p = await main(h)
   const { projectId } = await build(h, p)
   const good = await ask(h, p, 'copy.export', { projectId })
-  const clean = await ask(h, p, 'profiles.create', { name: 'Clean' })
+  const clean = await ask(h, p, 'workspaces.create', { name: 'Clean' })
   const spoil: [string, (f: ProjectExport) => void][] = [
     ['board edited', f => { const t = f.objects.find(o => o.kind === 'task')!; (t.data as { status: string }).status = 'done' }],
     ['history edited', f => { f.events[1]!.summary = 'Something else' }],
@@ -108,16 +110,16 @@ test('an altered copy is refused and nothing is stored', async () => {
   }
 })
 
-test('profiles cannot reach each other', async () => {
+test('workspaces cannot reach each other', async () => {
   const h = createHost(new MemoryRegistry(), 't')
   const p = await main(h)
   const { projectId, taskIds } = await build(h, p)
-  const other = await ask(h, p, 'profiles.create', { name: 'Other' })
+  const other = await ask(h, p, 'workspaces.create', { name: 'Other' })
   await assert.rejects(ask(h, other.id, 'project.open', { projectId }), { code: 'not-found' })
   await assert.rejects(ask(h, other.id, 'copy.export', { projectId }), { code: 'not-found' })
   await assert.rejects(ask(h, other.id, 'task.move', { projectId, taskId: taskIds[0]!, version: 1, status: 'done' }), { code: 'not-found' })
   await assert.rejects(ask(h, 'prof_../../x', 'projects.list', {}), { code: 'invalid' })
-  assert.equal((await h.call(p, 'constructor', {})).ok, false)
+  assert.equal((await h.call(LOCAL, p, 'constructor', {})).ok, false)
 })
 
 test('stale edits and repeated accepts are refused', async () => {
@@ -142,4 +144,23 @@ test('deleting needs the project name and removes content, history and capsule t
   await ask(h, p, 'project.delete', { projectId, confirmTitle: SAMPLE_TITLE })
   assert.deepEqual(await ask(h, p, 'projects.list', {}), [])
   assert.equal((await ask(h, p, 'capsule.get', {})).projectId, null)
+})
+
+test('a protected copy opens with its password and nothing else', async () => {
+  const sealed = JSON.parse(JSON.stringify(await sealCopy('{"secret":"അമ്മ"}', 'three plain words'))) as Record<string, unknown>
+  assert.ok(!JSON.stringify(sealed).includes('secret'))
+  assert.equal(await openSealed(sealed, 'three plain words'), '{"secret":"അമ്മ"}')
+  await assert.rejects(openSealed(sealed, 'three plain word'), { code: 'denied' })
+  await assert.rejects(openSealed({ ...sealed, data: `A${String(sealed.data).slice(1)}` }, 'wrong anyway'), { code: 'denied' })
+  await assert.rejects(openSealed({ ...sealed, iterations: 1e9 }, 'three plain words'), { code: 'invalid' })
+  await assert.rejects(sealCopy('x', 'short'), { code: 'invalid' })
+})
+
+test('a deleted workspace is gone for good, and its name must be typed', async () => {
+  const h = createHost(new MemoryRegistry(), 't')
+  const p = await main(h)
+  const w = await ask(h, p, 'workspaces.create', { name: 'Trial' })
+  await assert.rejects(ask(h, w.id, 'workspace.delete', { confirmName: 'trial' }), { code: 'invalid' })
+  await ask(h, w.id, 'workspace.delete', { confirmName: 'Trial' })
+  await assert.rejects(ask(h, w.id, 'projects.list', {}), { code: 'not-found' })
 })

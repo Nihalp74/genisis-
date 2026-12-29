@@ -84,7 +84,7 @@ export interface ProjectExport {
   edges: Edge[]
 }
 
-export type ErrorCode = 'invalid' | 'not-found' | 'conflict' | 'denied' | 'corrupt' | 'unsupported' | 'offline' | 'internal'
+export type ErrorCode = 'invalid' | 'not-found' | 'conflict' | 'denied' | 'corrupt' | 'unsupported' | 'signed-out' | 'offline' | 'internal'
 export class GenesisError extends Error {
   readonly code: ErrorCode
   constructor(code: ErrorCode, message: string) { super(message); this.name = 'GenesisError'; this.code = code }

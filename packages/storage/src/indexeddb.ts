@@ -94,8 +94,24 @@ export class IndexedDbRegistry implements ProfileRegistry {
     t.objectStore('profile').add(p)
     await end
   }
+  async rename(id: string, name: string) {
+    const t = this.#db.transaction('profile', 'readwrite')
+    const end = finished(t)
+    const old = t.objectStore('profile').get(id)
+    old.onsuccess = () => { if (old.result) t.objectStore('profile').put({ ...(old.result as Profile), name }) }
+    await end
+  }
+  async remove(id: string) {
+    const t = this.#db.transaction('profile', 'readwrite')
+    const end = finished(t)
+    t.objectStore('profile').delete(id)
+    await end
+    await (await this.#open.get(id))?.close()
+    this.#open.delete(id)
+    await done(indexedDB.deleteDatabase(`genesis-${id}`))
+  }
   async open(id: string) {
-    if (!(await this.list()).some(p => p.id === id)) throw new GenesisError('not-found', 'That profile does not exist.')
+    if (!(await this.list()).some(p => p.id === id)) throw new GenesisError('not-found', 'That workspace does not exist.')
     let s = this.#open.get(id)
     if (!s) { s = IndexedDbStore.open(`genesis-${id}`); this.#open.set(id, s) }
     return s

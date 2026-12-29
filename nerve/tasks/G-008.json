@@ -1,0 +1,17 @@
+{
+  "id": "G-008",
+  "phase": "01 SEED",
+  "title": "Checked backups, recovery drill and migrations",
+  "status": "done",
+  "acceptance": [
+    "A backup restores into a new workspace that matches the original",
+    "A damaged backup is refused and leaves nothing behind",
+    "Data from 0.1.0 opens in this version"
+  ],
+  "evidence": [
+    "packages/storage/src/backups.ts",
+    "packages/host/test/people.test.ts",
+    "packages/host/test/fixtures/0.1.0/profiles.sqlite"
+  ],
+  "reviewed": "self"
+}

@@ -26,7 +26,7 @@ function Ways({ shell, conversationId }: { shell: Shell; conversationId: string 
   const projectId = shell.project!.id
   const [reply, setReply] = useState('')
   const [prompt, setPrompt] = useState('')
-  const off = busy || offline
+  const off = busy || offline || !shell.canWrite
   async function copy() {
     const r = await act('plan.prompt', { projectId, conversationId })
     if (!r) return
@@ -43,7 +43,7 @@ function Ways({ shell, conversationId }: { shell: Shell; conversationId: string 
       <div>
         <h2>Bring a plan from an assistant</h2>
         <p>Copy a request that includes the conversation, give it to any assistant you use, and paste its reply here. Genesis sends nothing itself.</p>
-        <button type="button" disabled={off} onClick={copy}>Copy the request</button>
+        <button type="button" disabled={off || !shell.canExport} onClick={copy}>Copy the request</button>
         {prompt && <textarea class="code" rows={4} readOnly value={prompt} aria-label="Request to copy" onFocus={e => e.currentTarget.select()} />}
         <label class="field">Assistant’s reply<textarea class="code" rows={4} value={reply} onInput={e => setReply(e.currentTarget.value)} /></label>
         <button type="button" disabled={off || !reply.trim()} onClick={async () => { if (await act('plan.import', { projectId, conversationId, text: reply })) setReply('') }}>Preview this plan</button>
@@ -73,10 +73,10 @@ function Plan({ shell, plan }: { shell: Shell; plan: PlanObject }) {
           const title = taken ? shell.project!.tasks.find(t => t.id === i.taskId)?.data.title ?? i.title : titles[i.id] ?? i.title
           return (
             <li key={i.id} class={on ? '' : 'skipped'}>
-              <input type="checkbox" checked={on} disabled={taken} aria-label={`Accept ${title}`} onChange={() => { const s = new Set(skip); s.has(i.id) ? s.delete(i.id) : s.add(i.id); setSkip(s) }} />
+              <input type="checkbox" checked={on} disabled={taken} aria-label={`Accept ${title}`} onChange={() => setSkip(o => { const s = new Set(o); s.has(i.id) ? s.delete(i.id) : s.add(i.id); return s })} />
               <div>
                 {taken ? <p class="title">{title} <span class="quiet">Accepted</span></p>
-                  : <textarea class="title" rows={1} value={title} maxLength={200} aria-label="Task title" onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} onInput={e => setTitles({ ...titles, [i.id]: e.currentTarget.value })} />}
+                  : <textarea class="title" rows={1} value={title} maxLength={200} aria-label="Task title" onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} onInput={e => { const x = e.currentTarget.value; setTitles(o => ({ ...o, [i.id]: x })) }} />}
                 {i.quote ? <blockquote><b>{who}</b> {i.quote.length > 280 ? `${i.quote.slice(0, 280)}…` : i.quote}</blockquote> : <p class="quiet">No message was named as its source.</p>}
                 <p class="quiet">{i.reason}</p>
               </div>
@@ -84,7 +84,7 @@ function Plan({ shell, plan }: { shell: Shell; plan: PlanObject }) {
           )
         })}
       </ul>
-      {open.length > 0 ? <p class="accept"><button type="button" class="primary" disabled={shell.busy || shell.offline || !picks.length || picks.some(p => !p.title.trim())} onClick={accept}>{picks.length ? `Accept ${count(picks.length, 'task')}` : 'Choose a task to accept'}</button></p>
+      {open.length > 0 ? <p class="accept"><button type="button" class="primary" disabled={shell.busy || shell.offline || !shell.canWrite || !picks.length || picks.some(p => !p.title.trim())} onClick={accept}>{picks.length ? `Accept ${count(picks.length, 'task')}` : 'Choose a task to accept'}</button></p>
         : <p class="actions"><button type="button" class="primary" onClick={() => shell.go({ app: 'board' })}>Open the board</button></p>}
     </div>
   )

@@ -1,8 +1,24 @@
 import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { GenesisError, type Edge, type GenesisEvent, type GenesisObject } from '@genesis/contracts'
 import type { Append, Profile, ProfileRegistry, ProfileStore } from './types.ts'
+
+export function transact(db: DatabaseSync, fn: () => void): void {
+  db.exec('BEGIN IMMEDIATE')
+  try { fn(); db.exec('COMMIT') } catch (e) { db.exec('ROLLBACK'); throw e }
+}
+/** Brings a database up to date in whole steps, keeping a copy of the old one beside it first. */
+export function migrate(db: DatabaseSync, path: string, steps: string[]): void {
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA secure_delete = ON;')
+  const v = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
+  if (v > steps.length) { db.close(); throw new GenesisError('unsupported', 'This data was written by a newer version of Genesis. Install the newer version to use it.') }
+  if (v === steps.length) return
+  const used = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table'").get() !== undefined
+  const copy = `${path}.before-update-${v}`
+  if (used && !existsSync(copy)) db.prepare('VACUUM INTO ?').run(copy)
+  for (let i = v; i < steps.length; i++) transact(db, () => db.exec(`${steps[i]}; PRAGMA user_version = ${i + 1};`))
+}
 
 const MIGRATIONS = [`
   CREATE TABLE project (id TEXT PRIMARY KEY, head INTEGER NOT NULL) STRICT;
@@ -27,15 +43,21 @@ export class SqliteStore implements ProfileStore {
   #db: DatabaseSync
   constructor(path: string) {
     this.#db = new DatabaseSync(path)
-    this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA secure_delete = ON;')
-    const v = (this.#db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-    if (v > MIGRATIONS.length) { this.#db.close(); throw new GenesisError('unsupported', 'This profile was opened by a newer version of Genesis. Update Genesis to use it.') }
-    for (let i = v; i < MIGRATIONS.length; i++) this.#tx(() => this.#db.exec(`${MIGRATIONS[i]}; PRAGMA user_version = ${i + 1};`))
+    migrate(this.#db, path, MIGRATIONS)
   }
-  #tx(fn: () => void): void {
-    this.#db.exec('BEGIN IMMEDIATE')
-    try { fn(); this.#db.exec('COMMIT') } catch (e) { this.#db.exec('ROLLBACK'); throw e }
+  #tx(fn: () => void): void { transact(this.#db, fn) }
+  /** Writes a complete, consistent copy to a new file while the store stays open. */
+  copyTo(path: string): void { this.#db.prepare('VACUUM INTO ?').run(path) }
+  /** Problems SQLite itself can see. Empty means sound. */
+  faults(): string[] {
+    const rows = this.#db.prepare('PRAGMA integrity_check').all() as { integrity_check: string }[]
+    const broken = this.#db.prepare('PRAGMA foreign_key_check').all()
+    return [...rows.map(r => r.integrity_check).filter(x => x !== 'ok'), ...(broken.length ? [`${broken.length} broken links`] : [])]
   }
+  /** Changes whenever any project does. */
+  heads(): string { return JSON.stringify(this.#db.prepare('SELECT id, head FROM project ORDER BY id').all()) }
+  /** After a removal, rebuilds the file so nothing of the removed rows is left in free space. */
+  compact(): void { this.#db.exec('VACUUM') }
   #bodies<T>(sql: string, id: string): T[] {
     return (this.#db.prepare(sql).all(id) as { body: string }[]).map(r => JSON.parse(r.body) as T)
   }
@@ -76,29 +98,64 @@ export class SqliteStore implements ProfileStore {
   async close() { this.#db.close() }
 }
 
-/** One file per profile, so profiles share nothing but the folder. */
+const REGISTRY = [`
+  CREATE TABLE IF NOT EXISTS profile (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL) STRICT;
+`, `
+  CREATE TABLE account (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
+    password TEXT NOT NULL, created_at TEXT NOT NULL) STRICT;
+  CREATE TABLE session (
+    token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    device TEXT NOT NULL, created_at INTEGER NOT NULL, seen_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
+  CREATE INDEX session_account ON session(account_id);
+  CREATE TABLE member (
+    profile_id TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE, account_id TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('owner','member','reviewer')), can_export INTEGER NOT NULL CHECK (can_export IN (0,1)),
+    PRIMARY KEY (profile_id, account_id)) STRICT;
+  CREATE INDEX member_account ON member(account_id);
+  CREATE TABLE code (
+    code_hash TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('invite','recovery')), expires_at INTEGER NOT NULL,
+    profile_id TEXT REFERENCES profile(id) ON DELETE CASCADE, role TEXT, can_export INTEGER,
+    account_id TEXT REFERENCES account(id) ON DELETE CASCADE) STRICT;
+  CREATE TABLE log (
+    id INTEGER PRIMARY KEY, at TEXT NOT NULL, profile_id TEXT REFERENCES profile(id) ON DELETE CASCADE,
+    by_name TEXT NOT NULL, action TEXT NOT NULL) STRICT;
+  CREATE INDEX log_profile ON log(profile_id, id);
+`]
+
+/** One file per workspace, so workspaces share nothing but the folder. */
 export class SqliteRegistry implements ProfileRegistry {
   #dir: string
-  #db: DatabaseSync
+  /** Shared with the account directory, which lives in the same file. */
+  readonly db: DatabaseSync
   #open = new Map<string, SqliteStore>()
   constructor(dir: string) {
     this.#dir = dir
-    mkdirSync(dir, { recursive: true })
-    this.#db = new DatabaseSync(join(dir, 'profiles.sqlite'))
-    this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; CREATE TABLE IF NOT EXISTS profile (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL) STRICT;')
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const path = join(dir, 'profiles.sqlite')
+    this.db = new DatabaseSync(path)
+    migrate(this.db, path, REGISTRY)
   }
   async list() {
-    return (this.#db.prepare('SELECT id, name, created_at AS createdAt FROM profile ORDER BY rowid').all() as unknown as Profile[]).map(p => ({ ...p }))
+    return (this.db.prepare('SELECT id, name, created_at AS createdAt FROM profile ORDER BY rowid').all() as unknown as Profile[]).map(p => ({ ...p }))
   }
-  async create(p: Profile) { this.#db.prepare('INSERT INTO profile (id, name, created_at) VALUES (?, ?, ?)').run(p.id, p.name, p.createdAt) }
-  async open(id: string) {
+  async rename(id: string, name: string) { this.db.prepare('UPDATE profile SET name = ? WHERE id = ?').run(name, id) }
+  async remove(id: string) {
+    await this.#open.get(id)?.close()
+    this.#open.delete(id)
+    this.db.prepare('DELETE FROM profile WHERE id = ?').run(id)
+    for (const x of ['', '-wal', '-shm']) rmSync(this.file(id) + x, { force: true })
+  }
+  file(id: string) { return join(this.#dir, `${id}.sqlite`) }
+  async create(p: Profile) { this.db.prepare('INSERT INTO profile (id, name, created_at) VALUES (?, ?, ?)').run(p.id, p.name, p.createdAt) }
+  async open(id: string): Promise<SqliteStore> {
     let s = this.#open.get(id)
     if (s) return s
     // The id becomes a file name, so only ids this registry issued are accepted.
-    if (!this.#db.prepare('SELECT 1 FROM profile WHERE id = ?').get(id)) throw new GenesisError('not-found', 'That profile does not exist.')
-    s = new SqliteStore(join(this.#dir, `${id}.sqlite`))
+    if (!this.db.prepare('SELECT 1 FROM profile WHERE id = ?').get(id)) throw new GenesisError('not-found', 'That workspace does not exist.')
+    s = new SqliteStore(this.file(id))
     this.#open.set(id, s)
     return s
   }
-  async close() { for (const s of this.#open.values()) await s.close(); this.#open.clear(); this.#db.close() }
+  async close() { for (const s of this.#open.values()) await s.close(); this.#open.clear(); this.db.close() }
 }

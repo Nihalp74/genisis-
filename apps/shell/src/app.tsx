@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { GenesisError } from '@genesis/contracts'
-import { EMPTY_CAPSULE, type CallName, type Calls, type Capsule, type ProjectCard, type ProjectView } from '@genesis/host'
-import type { Profile } from '@genesis/storage/types'
-import type { Client } from './client.ts'
+import { EMPTY_CAPSULE, type CallName, type Calls, type Capsule, type ProjectCard, type ProjectView, type Workspace } from '@genesis/host'
+import { allows } from '@genesis/identity'
+import type { AuthStatus, Client } from './client.ts'
 import { Icon, Beads } from './parts.tsx'
 import { Home } from './views/home.tsx'
 import { Collect } from './views/collect.tsx'
@@ -10,40 +10,53 @@ import { Hero } from './views/hero.tsx'
 import { Board } from './views/board.tsx'
 import { Atlas } from './views/atlas.tsx'
 import { Copies } from './views/copies.tsx'
+import { SignIn } from './views/signin.tsx'
+import { WorkspaceView } from './views/workspace.tsx'
 
 export type AppName = Capsule['app']
 export interface Shell {
-  client: Client; profile: Profile; profiles: Profile[]
+  client: Client; workspace: Workspace; workspaces: Workspace[]
+  /** The signed-in name. Empty in the browser edition. */
+  me: string
+  canWrite: boolean; canExport: boolean
   cards: ProjectCard[]; project: ProjectView | null
-  capsule: Capsule; go(patch: Partial<Capsule>): void
+  capsule: Capsule; go(patch: Partial<Capsule> | ((now: Capsule) => Partial<Capsule>)): void
   /** Runs an operation, then refreshes. Returns undefined when it failed; the person has then been told why. */
   act<N extends CallName>(name: N, args: Calls[N][0], done?: string): Promise<Calls[N][1] | undefined>
   say(text: string, bad?: boolean): void
-  switchProfile(id: string): Promise<void>
+  fail(e: unknown): void
+  switchTo(id: string): Promise<void>
+  /** Reads the list of workspaces and rights again. */
+  reload(): Promise<void>
+  /** Runs an operation after which this workspace is gone for this person, then opens another. */
+  actAndLeave<N extends CallName>(name: N, args: Calls[N][0]): Promise<boolean>
+  signOut(): Promise<void>
   busy: boolean; offline: boolean
 }
 
 const DOCK: { app: AppName; name: string }[] = [
-  { app: 'home', name: 'Home' }, { app: 'hero', name: 'HERO' }, { app: 'board', name: 'Board' }, { app: 'atlas', name: 'Atlas' }, { app: 'copies', name: 'Copies' },
+  { app: 'home', name: 'Home' }, { app: 'hero', name: 'HERO' }, { app: 'board', name: 'Board' }, { app: 'atlas', name: 'Atlas' }, { app: 'copies', name: 'Copies' }, { app: 'workspace', name: 'Workspace' },
 ]
-const APPS: AppName[] = ['home', 'collect', 'hero', 'board', 'atlas', 'copies']
+const APPS: AppName[] = ['home', 'collect', 'hero', 'board', 'atlas', 'copies', 'workspace']
 const fromHash = (): AppName | null => { const h = location.hash.slice(1) as AppName; return APPS.includes(h) ? h : null }
-const REMEMBER = 'genesis.profile'
+const REMEMBER = 'genesis.profile' // the key 0.1.0 used, kept so an update opens the same workspace
 const remembered = () => { try { return localStorage.getItem(REMEMBER) } catch { return null } }
 const remember = (id: string) => { try { localStorage.setItem(REMEMBER, id) } catch { /* the first profile opens next time */ } }
 
 export function App({ client }: { client: Client }) {
-  const [profiles, setProfiles] = useState<Profile[]>([])
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [profiles, setProfiles] = useState<Workspace[]>([])
+  const [profile, setProfile] = useState<Workspace | null>(null)
   const [cards, setCards] = useState<ProjectCard[]>([])
   const [project, setProject] = useState<ProjectView | null>(null)
   const [capsule, setCapsule] = useState<Capsule>(EMPTY_CAPSULE)
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null)
   const [offline, setOffline] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [account, setAccount] = useState<AuthStatus | null>(client.auth ? null : { state: 'signed-in' })
   const [fatal, setFatal] = useState('')
   const live = useRef({ profile, capsule, unsaved: false })
   live.current.profile = profile
+  const lost = useRef(async () => {})
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -61,7 +74,8 @@ export function App({ client }: { client: Client }) {
     try { await client.ask(p.id, 'capsule.save', c) } catch { live.current.unsaved = true }
   }, [client])
 
-  const go = useCallback((patch: Partial<Capsule>) => {
+  const go = useCallback((ask: Partial<Capsule> | ((now: Capsule) => Partial<Capsule>)) => {
+    const patch = typeof ask === 'function' ? ask(live.current.capsule) : ask
     const c = { ...live.current.capsule, ...patch }
     live.current.capsule = c
     live.current.unsaved = true
@@ -73,7 +87,7 @@ export function App({ client }: { client: Client }) {
   }, [flush])
 
   /** Reads everything on screen again. */
-  const refresh = useCallback(async (p: Profile, projectId: string | null) => {
+  const refresh = useCallback(async (p: Workspace, projectId: string | null) => {
     const list = await client.ask(p.id, 'projects.list', {})
     const open = projectId && list.some(c => c.id === projectId) ? await client.ask(p.id, 'project.open', { projectId }) : null
     if (live.current.profile && live.current.profile.id !== p.id) return
@@ -81,7 +95,7 @@ export function App({ client }: { client: Client }) {
     setProject(open)
   }, [client])
 
-  const enter = useCallback(async (p: Profile, at: AppName | null) => {
+  const enter = useCallback(async (p: Workspace, at: AppName | null) => {
     const saved = await client.ask(p.id, 'capsule.get', {})
     const c = { ...saved, app: at ?? saved.app }
     live.current.profile = p
@@ -95,7 +109,13 @@ export function App({ client }: { client: Client }) {
   }, [client, refresh])
 
   const start = useCallback(async () => {
-    const all = await client.ask('', 'profiles.list', {})
+    if (client.auth) {
+      const { status } = await client.auth('status')
+      setAccount(status)
+      setOffline(false)
+      if (status.state !== 'signed-in') return
+    }
+    const all = await client.ask('', 'workspaces.list', {})
     setProfiles(all)
     await enter(all.find(p => p.id === remembered()) ?? all[0]!, fromHash())
     setOffline(false)
@@ -103,8 +123,11 @@ export function App({ client }: { client: Client }) {
 
   const fail = useCallback((e: unknown) => {
     if (e instanceof GenesisError && e.code === 'offline') { setOffline(true); return }
+    if (e instanceof GenesisError && e.code === 'signed-out') { setAccount({ state: 'signed-out' }); return }
     if (!live.current.profile) { setFatal(e instanceof Error ? e.message : 'Genesis could not open.'); return }
     say(e instanceof Error ? e.message : 'That did not work.', true)
+    // This workspace may be gone, or the person's place in it. Look again and open one they still have.
+    if (e instanceof GenesisError && (e.code === 'denied' || e.code === 'not-found')) void lost.current()
   }, [say])
 
   useEffect(() => { start().catch(fail) }, [start, fail])
@@ -154,23 +177,64 @@ export function App({ client }: { client: Client }) {
   const wanted = capsule.projectId
   useEffect(() => { if (profile && wanted && project?.id !== wanted) refresh(profile, wanted).catch(fail) }, [wanted, profile, project?.id, refresh, fail])
 
-  const switchProfile = useCallback(async (id: string) => {
+  const switchTo = useCallback(async (id: string) => {
     try {
       await flush()
-      const all = await client.ask('', 'profiles.list', {})
+      const all = await client.ask('', 'workspaces.list', {})
       setProfiles(all)
       const p = all.find(x => x.id === id)
       if (!p) return
       live.current.profile = p
       await enter(p, live.current.capsule.app)
-      say(`Now in the profile “${p.name}”.`)
+      say(`Now in “${p.name}”.`)
     } catch (e) { fail(e) }
   }, [client, enter, flush, say, fail])
 
-  const shell = useMemo<Shell | null>(() => profile && { client, profile, profiles, cards, project: project?.id === wanted ? project : null, capsule, go, act, say, switchProfile, busy, offline },
-    [client, profile, profiles, cards, project, wanted, capsule, go, act, say, switchProfile, busy, offline])
+  const reload = useCallback(async () => {
+    try {
+      const all = await client.ask('', 'workspaces.list', {})
+      setProfiles(all)
+      const same = all.find(x => x.id === live.current.profile?.id)
+      if (same) setProfile(same)
+      else { live.current.profile = null; live.current.unsaved = false; await enter(all[0]!, live.current.capsule.app) }
+    } catch (e) { fail(e) }
+  }, [client, enter, fail])
+  lost.current = async () => {
+    const all = await client.ask('', 'workspaces.list', {}).catch(() => null)
+    const now = live.current.profile, still = all?.find(x => x.id === now?.id)
+    if (all && now && (!still || still.role !== now.role || still.canExport !== now.canExport)) await reload()
+  }
+  const actAndLeave = useCallback(async <N extends CallName>(name: N, args: Calls[N][0]) => {
+    const p = live.current.profile
+    if (!p) return false
+    clearTimeout(saveTimer.current)
+    live.current.unsaved = false
+    try { await client.ask(p.id, name, args) } catch (e) { fail(e); return false }
+    await reload()
+    return true
+  }, [client, reload, fail])
+  const signOut = useCallback(async () => {
+    try {
+      await flush()
+      await client.auth!('sign-out')
+      // A full reload leaves nothing of this person's work in memory.
+      location.reload()
+    } catch (e) { fail(e) }
+  }, [client, flush, fail])
+  const signedIn = (s: AuthStatus) => {
+    // Whoever signs in now may be someone else, so nothing of the last person stays on screen.
+    live.current.profile = null
+    live.current.unsaved = false
+    setProfile(null); setProject(null); setCards([])
+    setAccount(s)
+    start().catch(fail)
+  }
+
+  const shell = useMemo<Shell | null>(() => profile && { client, workspace: profile, workspaces: profiles, me: account?.name ?? '', canWrite: allows(profile, 'write'), canExport: allows(profile, 'export'), fail, reload, actAndLeave, signOut, cards, project: project?.id === wanted ? project : null, capsule, go, act, say, switchTo, busy, offline },
+    [client, profile, profiles, account, fail, reload, actAndLeave, signOut, cards, project, wanted, capsule, go, act, say, switchTo, busy, offline])
 
   if (fatal) return <main class="fail"><h1>Genesis could not open</h1><p>{fatal}</p></main>
+  if (account && account.state !== 'signed-in' && !offline) return <SignIn key={account.state} client={client} first={account.state === 'setup'} onDone={signedIn} />
   if (!shell) return <main class="fail" aria-busy="true"><h1>{offline ? 'Genesis is not running' : 'Opening Genesis'}</h1>{offline && <p>Start Genesis again on this computer. This page will continue by itself.</p>}</main>
 
   const app = capsule.app
@@ -201,8 +265,8 @@ export function App({ client }: { client: Client }) {
         {scoped && !wanted ? <NoProject shell={shell} /> : scoped && !shell.project ? <p class="quiet" aria-busy="true">Opening the project…</p>
           : app === 'home' ? <Home shell={shell} /> : app === 'collect' ? <Collect shell={shell} />
             : app === 'hero' ? <Hero key={`${profile!.id}${wanted}`} shell={shell} /> : app === 'board' ? <Board shell={shell} />
-              : app === 'atlas' ? <Atlas shell={shell} /> : <Copies key={profile!.id} shell={shell} />}
-        <footer class="foot">Genesis {client.version}, profile “{profile!.name}”. {client.edition === 'server' ? 'Your work is stored on this computer.' : 'Your work is stored in this browser only.'}</footer>
+              : app === 'atlas' ? <Atlas shell={shell} /> : app === 'copies' ? <Copies key={profile!.id} shell={shell} /> : <WorkspaceView key={profile!.id} shell={shell} />}
+        <footer class="foot">Genesis {client.version}, workspace “{profile!.name}”.{!shell.canWrite && ' You can read here but not change anything.'} {client.edition === 'server' ? 'Your work is stored on this computer.' : 'Your work is stored in this browser only.'}</footer>
       </main>
       <div class="notices" role="status">{notice && <p class={notice.bad ? 'notice bad' : 'notice'}>{notice.text}<button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><Icon name="close" /></button></p>}</div>
     </div>

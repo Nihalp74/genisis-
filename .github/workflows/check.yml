@@ -31,28 +31,6 @@ jobs:
       - run: npm test
       - uses: actions/download-artifact@v4
         with: { name: genesis-windows, path: packaged }
-      - name: Start the packaged program, stop it, and start it again
+      - name: Install, update, recover and uninstall
         shell: pwsh
-        run: |
-          function Call($name, $arg) {
-            $body = @{ profile = $script:prof; name = $name; args = $arg } | ConvertTo-Json -Depth 8
-            $r = Invoke-RestMethod http://localhost:4144/api/call -Method Post -ContentType application/json -Headers @{ 'X-Genesis' = '1' } -Body $body
-            if (-not $r.ok) { throw $r.error.message }
-            $r.result
-          }
-          function Start-It {
-            Start-Process -FilePath "$PWD\packaged\Start Genesis.cmd" -WindowStyle Minimized
-            foreach ($i in 1..30) { try { return Invoke-RestMethod http://localhost:4144/api/health } catch { Start-Sleep 1 } }
-            throw 'Genesis did not start'
-          }
-          function Stop-It { Get-NetTCPConnection -LocalPort 4144 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }; Start-Sleep 2 }
-          Start-It
-          $script:prof = ''
-          $script:prof = @(Call 'profiles.list' @{})[0].id
-          Call 'conversation.collect' @{ title = 'Windows check'; text = 'A: We need to test this'; source = @{ kind = 'paste' } }
-          Stop-It
-          if (-not (Test-Path "$env:LOCALAPPDATA\Genesis\profiles.sqlite")) { throw 'The data is not in the account folder' }
-          Start-It
-          $list = @(Call 'projects.list' @{})
-          if ($list.Count -ne 1 -or $list[0].title -ne 'Windows check') { throw 'The project was not kept' }
-          Stop-It
+        run: ./tools/windows/check.ps1 -Package "$PWD\packaged"

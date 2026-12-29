@@ -1,3 +1,4 @@
+export * from './seal.ts'
 import {
   EXPORT_FORMAT, GenesisError, SCHEMA_VERSION, canonical, checkExport,
   type Digests, type ProjectExport,
@@ -60,13 +61,21 @@ export async function inspect(store: ProfileStore, raw: unknown): Promise<Inspec
   }
 }
 
+/** Rebuilds every project in a store from its history and compares. Used on backups, where a silent fault would matter most. */
+export async function checkStore(store: ProfileStore): Promise<void> {
+  for (const id of await store.projectIds()) {
+    const s = await loadState(store, id)
+    if (!s || canonical(await digests(await replay(id, s.events))) !== canonical(await digests(s))) throw new GenesisError('corrupt', 'A project does not match its own history.')
+  }
+}
+
 export interface RestoreReceipt { projectId: string; title: string; relation: Relation; agrees: Record<keyof Digests, boolean> }
 
 export async function restore(store: ProfileStore, raw: unknown): Promise<RestoreReceipt> {
   const { file, state } = await verify(raw)
   const { relation, local } = await relate(store, state)
-  if (relation === 'diverged') throw new GenesisError('conflict', 'This project changed here and in the file separately. Restore the file into another profile to keep both.')
-  if (relation === 'behind') throw new GenesisError('conflict', 'This profile already has a newer version of the project, so nothing was changed.')
+  if (relation === 'diverged') throw new GenesisError('conflict', 'This project changed here and in the file separately. Restore the file into another workspace to keep both.')
+  if (relation === 'behind') throw new GenesisError('conflict', 'This workspace already has a newer version of the project, so nothing was changed.')
   if (relation !== 'same') {
     const from = local?.events.length ?? 0
     const before = new Map([...(local?.objects ?? [])].map(([id, o]) => [id, o.version]))

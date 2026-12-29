@@ -20,17 +20,26 @@ execFileSync('mv', [`${out}/LICENSE`, `${out}/node-license.txt`])
 copyFileSync('node_modules/@fontsource-variable/anek-malayalam/LICENSE', `${out}/font-license.txt`)
 for (const f of ['genesis.mjs', 'index.html']) copyFileSync(`dist/server/${f}`, `${out}/${f}`)
 const crlf = (lines: string[]) => lines.join('\r\n') + '\r\n'
-writeFileSync(`${out}/Start Genesis.cmd`, crlf(['@echo off', 'title Genesis', 'cd /d "%~dp0"', 'node.exe --disable-warning=ExperimentalWarning genesis.mjs --open %*', 'if errorlevel 1 pause']))
+for (const f of ['install.ps1', 'uninstall.ps1']) writeFileSync(`${out}/${f}`, crlf(readFileSync(`tools/windows/${f}`, 'utf8').replaceAll('__VERSION__', version).trimEnd().split('\n')))
+const cmd = (name: string, ...lines: string[]) => writeFileSync(`${out}/${name}.cmd`, crlf(['@echo off', 'cd /d "%~dp0"', ...lines]))
+cmd('Start Genesis', 'title Genesis', 'node.exe --disable-warning=ExperimentalWarning genesis.mjs --open %*', 'if errorlevel 1 pause')
+cmd('Install Genesis', 'powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 %*', 'if errorlevel 1 pause')
+cmd('Reset password', 'node.exe --disable-warning=ExperimentalWarning genesis.mjs --reset-password', 'pause')
 writeFileSync(`${out}/Read me.txt`, crlf([
   `Genesis ${version}`, '',
-  'Double-click "Start Genesis". Your browser opens at http://localhost:4144.',
-  'Keep the black window open while you use Genesis. Close it to stop.', '',
+  'Unzip the whole folder first. Then double-click "Install Genesis".',
+  'Genesis goes into the Start menu for your Windows account. No administrator rights are needed.',
+  'To update, do the same with a newer download. Your work is kept.', '',
+  'You can also run it without installing: double-click "Start Genesis".',
+  'Your browser opens at http://localhost:4144. Keep the Genesis window open while you use it.', '',
   'Windows may say it does not know this program, because it is not signed.',
   'Choose "More info" and then "Run anyway" if you trust where you got it.', '',
-  'Your work is kept in %LOCALAPPDATA%\\Genesis and stays there when you replace this folder',
-  'with a newer version. To keep it with the program instead, make a folder named "data" here',
-  'before you start Genesis for the first time.', '',
+  'Forgot your password? Double-click "Reset password" on this computer.', '',
+  'Your work and its daily backups are kept in %LOCALAPPDATA%\\Genesis. Uninstalling leaves them there.',
+  'To keep them with the program instead, for example on a USB drive, make a folder named "data"',
+  'here before the first start and use "Start Genesis" without installing.', '',
   'Genesis listens on this computer only and sends nothing to the internet.',
+  'The files on disk are not encrypted. Use Windows device encryption if others can reach this computer.',
 ]))
 const file = `Genesis-${version}-windows-x64.zip`
 rmSync(`dist/${file}`, { force: true })

@@ -1,0 +1,17 @@
+{
+  "id": "G-009",
+  "phase": "Release",
+  "title": "Windows install, update, password reset and uninstall",
+  "status": "done",
+  "acceptance": [
+    "Each step is run on Windows by the workflow",
+    "Uninstalling keeps the person's work"
+  ],
+  "evidence": [
+    "tools/windows/install.ps1",
+    "tools/windows/uninstall.ps1",
+    "tools/windows/check.ps1",
+    ".github/workflows/check.yml"
+  ],
+  "reviewed": "self"
+}

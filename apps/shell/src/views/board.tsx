@@ -17,12 +17,12 @@ export function Board({ shell }: { shell: Shell }) {
       <div class="heading">
         <h1>{p.title}</h1>
         <div class="tabs" role="group" aria-label="View">{VIEWS.map(([v, name]) => <button key={v} type="button" aria-pressed={capsule.view === v} onClick={() => go({ view: v })}>{name}</button>)}</div>
-        <button type="button" class="icon-button" aria-label="Project settings" onClick={() => setSettings(true)}><Icon name="more" /></button>
+        {shell.canWrite && <button type="button" class="icon-button" aria-label="Project settings" onClick={() => setSettings(true)}><Icon name="more" /></button>}
       </div>
       {capsule.view === 'history' ? <History shell={shell} /> : <>
         {p.tasks.length === 0 && <p class="lead">No tasks yet. <button type="button" class="link" onClick={() => go({ app: 'hero' })}>{p.plans.length ? 'Review the plan in HERO' : 'Plan the conversation in HERO'}</button> or add one below.</p>}
         {p.tasks.length > 0 && (capsule.view === 'list' ? <List shell={shell} traces={traces} /> : <Kanban shell={shell} traces={traces} />)}
-        <AddTask shell={shell} />
+        {shell.canWrite && <AddTask shell={shell} />}
       </>}
       {task && <TaskPanel key={task.id} shell={shell} task={task} trace={traces.get(task.id)} />}
       {settings && <Settings shell={shell} onClose={() => setSettings(false)} />}
@@ -37,7 +37,7 @@ function List({ shell, traces }: { shell: Shell; traces: Map<string, Trace> }) {
     <ul class="list">
       {shell.project!.tasks.map(t => (
         <li key={t.id} data-status={t.data.status}>
-          <button type="button" class="tick" disabled={shell.busy || shell.offline} aria-label={t.data.status === 'done' ? `Reopen ${t.data.title}` : `Mark ${t.data.title} done`} onClick={() => move(shell, t, t.data.status === 'done' ? 'todo' : 'done')}><Icon name="check" /></button>
+          <button type="button" class="tick" disabled={shell.busy || shell.offline || !shell.canWrite} aria-label={t.data.status === 'done' ? `Reopen ${t.data.title}` : `Mark ${t.data.title} done`} onClick={() => move(shell, t, t.data.status === 'done' ? 'todo' : 'done')}><Icon name="check" /></button>
           <button type="button" class="open" onClick={() => shell.go({ taskId: t.id })}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} /></button>
           <span class="state">{STATUS[t.data.status]}</span>
         </li>
@@ -49,7 +49,7 @@ function List({ shell, traces }: { shell: Shell; traces: Map<string, Trace> }) {
 function Kanban({ shell, traces }: { shell: Shell; traces: Map<string, Trace> }) {
   const [over, setOver] = useState<TaskStatus | null>(null)
   const tasks = shell.project!.tasks
-  const off = shell.busy || shell.offline
+  const off = shell.busy || shell.offline || !shell.canWrite
   return (
     <div class="kanban">
       {TASK_STATUSES.map(s => {
@@ -77,7 +77,7 @@ function AddTask({ shell }: { shell: Shell }) {
   return (
     <form class="add" onSubmit={async e => { e.preventDefault(); if (title.trim() && await shell.act('task.add', { projectId: shell.project!.id, title }, 'Task added.')) setTitle('') }}>
       <input value={title} maxLength={200} aria-label="New task" placeholder="Add a task by hand" onInput={e => setTitle(e.currentTarget.value)} />
-      <button disabled={shell.busy || shell.offline || !title.trim()}>Add task</button>
+      <button disabled={shell.busy || shell.offline || !shell.canWrite || !title.trim()}>Add task</button>
     </form>
   )
 }
@@ -86,7 +86,7 @@ function TaskPanel({ shell, task, trace }: { shell: Shell; task: TaskObject; tra
   const [title, setTitle] = useState(task.data.title)
   useEffect(() => setTitle(task.data.title), [task.data.title])
   const close = () => shell.go({ taskId: null })
-  const off = shell.busy || shell.offline
+  const off = shell.busy || shell.offline || !shell.canWrite
   const changed = title.trim() !== task.data.title
   return (
     <Dialog title="Task" side onClose={close}>
@@ -105,12 +105,11 @@ function TaskPanel({ shell, task, trace }: { shell: Shell; task: TaskObject; tra
   )
 }
 
-const WHO: Record<string, string> = { 'person:owner': 'You', 'agent:hero-offline-rules': 'HERO offline rules' }
 function History({ shell }: { shell: Shell }) {
   const h = [...shell.project!.history].reverse()
   return <>
     <p class="quiet">{count(h.length, 'step')}, newest first.</p>
-    <ol class="history">{h.map(e => <li key={e.id}><span>{e.summary}</span><span class="quiet">{WHO[e.actor] ?? e.actor}, {when(e.at)}</span></li>)}</ol>
+    <ol class="history">{h.map(e => <li key={e.id}><span>{e.summary}</span><span class="quiet">{e.by}, {when(e.at)}</span></li>)}</ol>
   </>
 }
 
@@ -118,7 +117,7 @@ function Settings({ shell, onClose }: { shell: Shell; onClose(): void }) {
   const p = shell.project!
   const [title, setTitle] = useState(p.title)
   const [confirm, setConfirm] = useState('')
-  const off = shell.busy || shell.offline
+  const off = shell.busy || shell.offline || !shell.canWrite
   return (
     <Dialog title="Project settings" onClose={onClose}>
       <h2>Project settings</h2>
@@ -126,12 +125,12 @@ function Settings({ shell, onClose }: { shell: Shell; onClose(): void }) {
         <label class="field">Name<input value={title} maxLength={200} onInput={e => setTitle(e.currentTarget.value)} /></label>
         <button disabled={off || !title.trim() || title.trim() === p.title}>Rename project</button>
       </form>
-      <h2>Delete this project</h2>
-      <p>This removes its conversation, tasks and history from this profile. Copies you saved are not affected. There is no undo.</p>
+      {shell.workspace.role === 'owner' && <><h2>Delete this project</h2>
+      <p>This removes its conversation, tasks and history from this workspace and its backups. Copies you saved are not affected. There is no undo.</p>
       <label class="field">Type “{p.title}” to confirm<input value={confirm} onInput={e => setConfirm(e.currentTarget.value)} /></label>
       <button type="button" class="danger" disabled={off || confirm !== p.title} onClick={async () => {
         if (await shell.act('project.delete', { projectId: p.id, confirmTitle: confirm }, 'Project deleted.') !== undefined) shell.go({ app: 'home', projectId: null, taskId: null })
-      }}>Delete project</button>
+      }}>Delete project</button></>}
     </Dialog>
   )
 }

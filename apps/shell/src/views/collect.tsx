@@ -11,7 +11,7 @@ export function Collect({ shell }: { shell: Shell }) {
   const messages = useMemo(() => parseConversation(draft.text), [draft.text])
   const sample = draft.text === SAMPLE_CONVERSATION
   const source: ConversationSource = sample ? { kind: 'sample' } : file ? { kind: 'file', name: file } : { kind: 'paste' }
-  const edit = (d: Partial<typeof draft>) => go({ draft: { ...draft, ...d } })
+  const edit = (d: Partial<typeof draft>) => go(now => ({ draft: { ...now.draft, ...d } }))
 
   async function read(f: File | undefined) {
     if (!f) return
@@ -41,7 +41,7 @@ export function Collect({ shell }: { shell: Shell }) {
             <label class="button file">Choose a text file<input type="file" accept=".txt,.md,text/plain" onChange={e => { void read(e.currentTarget.files?.[0]); e.currentTarget.value = '' }} /></label>
             {!draft.text && <button type="button" onClick={() => edit({ title: draft.title || SAMPLE_TITLE, text: SAMPLE_CONVERSATION })}>Use the sample</button>}
           </p>
-          <p class="actions"><button class="primary" disabled={busy || offline || !messages.length || !draft.title.trim()}>Collect conversation</button></p>
+          <p class="actions"><button class="primary" disabled={busy || offline || !shell.canWrite || !messages.length || !draft.title.trim()}>Collect conversation</button></p>
           <p class="quiet">WhatsApp exports and lines that start with a name are recognised. {shell.client.edition === 'server' ? 'The text stays on this computer.' : 'The text stays in this browser.'}</p>
         </form>
         <div class="preview" aria-live="polite">

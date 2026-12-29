@@ -2,9 +2,9 @@
 import { globSync, readFileSync } from 'node:fs'
 
 const MAY: Record<string, string[]> = {
-  contracts: [], storage: ['contracts'], hero: ['contracts'], atlas: ['contracts'], kernel: ['contracts'],
-  transfer: ['contracts', 'kernel', 'storage'], host: ['contracts', 'kernel', 'hero', 'atlas', 'transfer', 'storage'],
-  server: ['host', 'storage'], shell: ['contracts', 'kernel', 'hero', 'atlas', 'transfer', 'host', 'storage'],
+  contracts: [], identity: ['contracts'], storage: ['contracts', 'identity'], hero: ['contracts'], atlas: ['contracts'], kernel: ['contracts'],
+  transfer: ['contracts', 'kernel', 'storage'], host: ['contracts', 'identity', 'kernel', 'hero', 'atlas', 'transfer', 'storage'],
+  server: ['contracts', 'host', 'identity', 'storage', 'transfer'], shell: ['contracts', 'identity', 'kernel', 'hero', 'atlas', 'transfer', 'host', 'storage'],
 }
 const problems: string[] = []
 for (const f of globSync('{packages,apps}/*/src/**/*.{ts,tsx}')) {
@@ -14,7 +14,7 @@ for (const f of globSync('{packages,apps}/*/src/**/*.{ts,tsx}')) {
     const to = m[1]!
     const g = /^@genesis\/([a-z]+)/.exec(to)?.[1]
     if (g && g !== mod && !MAY[mod]?.includes(g)) problems.push(`${f}: ${mod} may not use ${g}`)
-    if (to.startsWith('node:') && mod !== 'server' && !f.endsWith('sqlite.ts')) problems.push(`${f}: ${to} would not work in a browser`)
+    if (to.startsWith('node:') && mod !== 'server' && !/storage.src.(?:sqlite|directory|backups)\.ts$/.test(f)) problems.push(`${f}: ${to} would not work in a browser`)
     if (/^(?:\.\.\/){2,}/.test(to)) problems.push(`${f}: reaches into another module by path`)
   }
 }

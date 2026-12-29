@@ -9,6 +9,7 @@ const NEXT: Record<Progress['stage'], { app: AppName; label: string }> = {
 
 export function Home({ shell }: { shell: Shell }) {
   const { cards, go } = shell
+  if (!cards.length && !shell.canWrite) return <section class="empty"><h1>No projects yet</h1><p>Projects that others add to “{shell.workspace.name}” will show here.</p></section>
   if (!cards.length) return (
     <section class="welcome">
       <div>
@@ -29,7 +30,7 @@ export function Home({ shell }: { shell: Shell }) {
   )
   return (
     <section>
-      <div class="heading"><h1>Projects</h1><button type="button" class="primary" onClick={() => go({ app: 'collect' })}>Collect a conversation</button></div>
+      <div class="heading"><h1>Projects</h1>{shell.canWrite && <button type="button" class="primary" onClick={() => go({ app: 'collect' })}>Collect a conversation</button>}</div>
       <ul class="projects">
         {cards.map(c => {
           const n = NEXT[c.progress.stage]

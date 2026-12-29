@@ -3,7 +3,7 @@ import { findProblems, latest, needsOf, type AppDef, type AppDraft, type AppItem
 import type { CatalogEntry, DraftCard } from '@genesis/host'
 import type { Shell } from '../app.tsx'
 import { saveFile } from '../client.ts'
-import { Dialog, Icon, count, when } from '../parts.tsx'
+import { Back, Dialog, Icon, count, when } from '../parts.tsx'
 import { AppView, type Filled } from './appview.tsx'
 
 export function Forge({ shell }: { shell: Shell }) {
@@ -68,7 +68,7 @@ function Editor({ shell, draftId }: { shell: Shell; draftId: string }) {
   const isNew = !entry || entry.release === 0
   return (
     <section class="apps">
-      <div class="heading"><h1>{saved.def.name}</h1><button type="button" onClick={() => go({ draftId: null })}>All apps in FORGE</button></div>
+      <Back to="All apps in FORGE" title={saved.def.name} onClick={() => go({ draftId: null })} />
       <div class="forge">
         <div>
           <div class="heading"><h2>Edit</h2><div class="tabs" role="group" aria-label="Way to edit"><button type="button" aria-pressed={mode === 'form'} onClick={() => setMode('form')}>Form</button><button type="button" aria-pressed={mode === 'source'} onClick={() => setMode('source')}>Source</button></div></div>

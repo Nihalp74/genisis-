@@ -479,6 +479,23 @@ try {
     await next.goto('http://localhost:4198')
     return next
   })
+  // Every screen fits every size, with a long unbroken name in the project.
+  const all = await pctx.newPage()
+  wire(all)
+  await all.goto('http://localhost:4198/#board')
+  await all.getByLabel('New task').fill(`Read https://example.com/${'long'.repeat(30)}`)
+  await all.getByRole('button', { name: 'Add task' }).click()
+  await all.getByText('Task added.').waitFor()
+  for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [844, 390], [1440, 900]] as const) {
+    await all.setViewportSize({ width, height })
+    for (const app of ['home', 'collect', 'hero', 'board', 'atlas', 'apps', 'forge', 'cosmos', 'copies', 'workspace']) {
+      await all.evaluate(a => { location.hash = a }, app)
+      await all.locator(`main[data-app=${app}] .pane > section`).waitFor()
+      const past = await all.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      assert.ok(past <= 0, `${app} is ${past}px too wide at ${width}`)
+    }
+  }
+  console.log('ok every size')
   await pctx.close()
   }
   assert.deepEqual(errors, [], 'no errors in the browser console')

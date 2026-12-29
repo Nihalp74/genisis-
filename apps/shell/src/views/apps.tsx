@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { PERMISSION_MEANS, type AppPermission } from '@genesis/forge'
 import type { AppCard, AppName, CatalogEntry, OpenApp } from '@genesis/host'
 import type { Shell } from '../app.tsx'
-import { Dialog, Icon } from '../parts.tsx'
+import { Back, Dialog, Icon } from '../parts.tsx'
 import { AppView, PastRun, type Filled } from './appview.tsx'
 
 const maker = (name: string) => (name === 'You' || !name ? 'you' : name)
@@ -32,14 +32,14 @@ export function Apps({ shell }: { shell: Shell }) {
       <div>
         <h2>Installed</h2>
         {mine?.length === 0 && <p class="quiet">Nothing is installed yet. Choose an app from the catalog below.</p>}
-        <ul class="rows">{mine?.map(a => <li key={a.id}><span>{a.name} <span class="quiet">{a.about}</span></span><button type="button" aria-label={`Open ${a.name}`} onClick={() => go({ installId: a.id })}>Open</button></li>)}</ul>
+        <ul class="rows tiles">{mine?.map(a => <li key={a.id}><Icon name="sheet" /><span>{a.name} <span class="quiet">{a.about}</span></span><button type="button" aria-label={`Open ${a.name}`} onClick={() => go({ installId: a.id })}>Open</button></li>)}</ul>
       </div>
       <div>
         <div class="heading"><h2>Catalog</h2>{canWrite && <button type="button" onClick={() => go({ app: 'forge' })}>Make an app in FORGE</button>}</div>
         <p class="quiet">This catalog belongs to “{w.name}”. Apps in it are not shared with anyone outside.</p>
-        <ul class="rows">{catalog.map(l => {
+        <ul class="rows tiles">{catalog.map(l => {
           const old = l.installed && l.installed.release < l.release
-          return <li key={l.id}><span>{l.def.name} <span class="quiet">{l.bundled ? 'Comes with Genesis' : `By ${maker(l.publisher)}, release ${l.release}`}</span></span>
+          return <li key={l.id}><Icon name="sheet" /><span>{l.def.name} <span class="quiet">{l.bundled ? 'Comes with Genesis' : `By ${maker(l.publisher)}, release ${l.release}`}</span></span>
             {l.installed && !old ? <span class="quiet">Installed</span> : canWrite && <button type="button" aria-label={`${old ? 'Update' : 'Install'} ${l.def.name}`} onClick={() => setAsking(l)}>{old ? 'Update' : 'Install'}</button>}
             {!l.bundled && canWrite && <button type="button" class="icon-button" aria-label={`Take ${l.def.name} out of the catalog`} title="Take out of the catalog" onClick={async () => { await act('catalog.remove', { listingId: l.id }, `${l.def.name} is out of the catalog. Where it is installed, it stays.`); void load() }}><Icon name="close" /></button>}</li>
         })}</ul>
@@ -116,7 +116,7 @@ function Runner({ shell, installId }: { shell: Shell; installId: string }) {
   }
   return (
     <section class="apps">
-      <div class="heading"><h1>{app.def.name}</h1><button type="button" onClick={() => go({ installId: null })}>All apps</button></div>
+      <Back to="All apps" title={app.def.name} onClick={() => go({ installId: null })} />
       {needsProject && shell.cards.length > 0 && <label class="field narrow">Project
         <select value={projectId ?? ''} onChange={e => go({ projectId: e.currentTarget.value || null, taskId: null })}><option value="" disabled>Choose a project</option>{shell.cards.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
       <AppView def={app.def} run={app.run} tasks={tasks} disabled={!canWrite} onChange={change} onSend={projectId && !shell.busy ? () => void then('apps.send') : undefined} {...(!projectId && { cannotSend: 'Choose a project first.' })} />

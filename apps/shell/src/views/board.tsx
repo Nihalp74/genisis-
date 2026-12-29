@@ -20,7 +20,7 @@ export function Board({ shell }: { shell: Shell }) {
   return (
     <section>
       <div class="heading">
-        <h1>{p.title}</h1>
+        <h1 class="sr">{p.title}</h1>
         <div class="tabs" role="group" aria-label="View">{VIEWS.map(([v, name]) => <button key={v} type="button" aria-pressed={capsule.view === v} onClick={() => go({ view: v })}>{name}</button>)}</div>
         {shell.canWrite && <button type="button" class="icon-button" aria-label="Project settings" onClick={() => setSettings(true)}><Icon name="more" /></button>}
       </div>
@@ -84,7 +84,7 @@ function AddTask({ shell }: { shell: Shell }) {
   const [title, setTitle] = useState('')
   return (
     <form class="add" onSubmit={async e => { e.preventDefault(); if (title.trim() && await shell.act('task.add', { projectId: shell.project!.id, title }, 'Task added.')) setTitle('') }}>
-      <input value={title} maxLength={200} aria-label="New task" placeholder="Add a task by hand" onInput={e => setTitle(e.currentTarget.value)} />
+      <input value={title} maxLength={200} aria-label="New task" placeholder="Add a task" onInput={e => setTitle(e.currentTarget.value)} />
       <button disabled={shell.busy || shell.offline || !shell.canWrite || !title.trim()}>Add task</button>
     </form>
   )

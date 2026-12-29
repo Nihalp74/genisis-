@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from './parts.tsx'
 
-/** Two apps need room, so narrower windows show one and remember the other. */
-const WIDE = '(min-width: 1040px)'
-export function useWide(): boolean {
-  const [wide, set] = useState(() => matchMedia(WIDE).matches)
+function useMedia(query: string): boolean {
+  const [yes, set] = useState(() => matchMedia(query).matches)
   useEffect(() => {
-    const m = matchMedia(WIDE), look = () => set(m.matches)
+    const m = matchMedia(query), look = () => set(m.matches)
     m.addEventListener('change', look)
     return () => m.removeEventListener('change', look)
-  }, [])
-  return wide
+  }, [query])
+  return yes
 }
+/** Two apps need room, so narrower windows show one and remember the other. */
+export const useWide = () => useMedia('(min-width: 1040px)')
+/** The dock lies along the bottom and holds five apps. The same width is in style.css. */
+export const usePhone = () => useMedia('(max-width: 699px)')
 
 export const PaneBar = ({ name, side, onMove, onClose }: { name: string; side: 'left' | 'right'; onMove(): void; onClose(): void }) => (
   <div class="pane-bar">

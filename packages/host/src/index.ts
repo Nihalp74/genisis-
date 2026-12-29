@@ -44,7 +44,7 @@ export interface Capsule {
 }
 export const EMPTY_CAPSULE: Capsule = { app: 'home', beside: null, split: 50, view: 'list', projectId: null, taskId: null, installId: null, draftId: null, worldId: null, draft: { title: '', text: '' } }
 
-export interface ProjectCard { id: string; title: string; progress: k.Progress; updatedAt: string; sample: boolean }
+export interface ProjectCard { id: string; title: string; progress: k.Progress; updatedAt: string; sample: boolean; /** The task to carry on with: one already started, or else the first still to do. */ next: string | null }
 export interface ProjectView {
   id: string; title: string; progress: k.Progress
   conversations: ConversationObject[]; notes: NoteObject[]; plans: PlanObject[]; reviews: ReviewObject[]
@@ -217,7 +217,9 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
       const cards: ProjectCard[] = []
       for (const id of await store.projectIds()) {
         const s = await open(store, id)
-        cards.push({ id, title: k.projectOf(s).data.title, progress: k.progressOf(s), updatedAt: s.events.at(-1)?.at ?? '', sample: k.conversationsOf(s).some(c => c.data.source.kind === 'sample') })
+        const tasks = k.tasksOf(s)
+        const next = tasks.find(t => t.data.status === 'doing') ?? tasks.find(t => t.data.status === 'todo')
+        cards.push({ id, title: k.projectOf(s).data.title, next: next?.data.title ?? null, progress: k.progressOf(s), updatedAt: s.events.at(-1)?.at ?? '', sample: k.conversationsOf(s).some(c => c.data.source.kind === 'sample') })
       }
       return cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     },

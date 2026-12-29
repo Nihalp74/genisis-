@@ -1,7 +1,7 @@
 import type { Progress } from '@genesis/kernel'
 import type { AppName } from '@genesis/host'
 import type { Shell } from '../app.tsx'
-import { Beads, when } from '../parts.tsx'
+import { Beads, Icon, when } from '../parts.tsx'
 
 const NEXT: Record<Progress['stage'], { app: AppName; label: string }> = {
   collected: { app: 'hero', label: 'Plan it in HERO' }, planned: { app: 'hero', label: 'Review the plan' },
@@ -31,15 +31,15 @@ export function Home({ shell }: { shell: Shell }) {
   )
   return (
     <section>
-      <div class="heading"><h1>Projects</h1>{shell.canWrite && <button type="button" class="primary" onClick={() => go({ app: 'collect', projectId: null, taskId: null })}>Add a conversation or note</button>}</div>
+      <div class="heading"><h1>Projects</h1>{shell.canWrite && <button type="button" class="home-add" onClick={() => go({ app: 'collect', projectId: null, taskId: null })}><Icon name="plus" />Add a conversation or note</button>}</div>
       <ul class="projects">
-        {cards.map(c => {
+        {cards.map((c, i) => {
           const n = NEXT[c.progress.stage]
           return (
-            <li key={c.id}>
-              <div><h2>{c.title}</h2><p class="quiet">{c.sample && 'Sample. '}Last changed {when(c.updatedAt)}</p></div>
+            <li key={c.id} class={i === 0 ? 'latest' : undefined}>
+              <div><h2>{c.title}</h2><p class="quiet">{c.sample && 'Sample. '}Last changed {when(c.updatedAt)}</p>{c.next && <p class="next"><b>Next</b> {c.next}</p>}</div>
               <Beads progress={c.progress} />
-              <button type="button" onClick={() => go({ app: n.app, projectId: c.id, taskId: null })} aria-label={`${n.label}: ${c.title}`}>{n.label}</button>
+              <button type="button" class={i === 0 ? 'primary' : undefined} onClick={() => go({ app: n.app, projectId: c.id, taskId: null })} aria-label={`${n.label}: ${c.title}`}>{n.label}</button>
             </li>
           )
         })}

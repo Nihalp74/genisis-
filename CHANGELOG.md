@@ -2,6 +2,18 @@
 
 Every change to the software gets a new version here, in `package.json` and on screen.
 
+## 0.7.0
+
+29 December 2026. A new look, made for every size of screen.
+
+- Home puts the project you changed last first, with its next task and its progress as a glowing thread.
+- Phones have a floating dock with a bead that moves to the open app, one compact title that is also the project picker, and a back button beside titles.
+- Kanban columns sit side by side on a phone and are swiped. The task panel slides up from below.
+- Tablets and phones held sideways have a rail with every app instead of a stretched phone layout. Wide screens show the names beside the icons.
+- Lists, forms, tick boxes, Copies and Workspace are redrawn in light and dark.
+- A message no longer follows you to the next screen or covers the button that accepts a plan.
+- Fixed: tab names broke in the middle of a word, long names and addresses could push Copies past the edge of a phone, and some hints were cut off.
+
 ## 0.6.0
 
 29 December 2026. Cosmos, and the first integrated release is complete.

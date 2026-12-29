@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ASSUMPTIONS, DAY, MODEL, RESIDENTS, SPEEDS, USUAL_CLOSE, dayOf, measure, replayTo, step as live1, type Experiment, type Measures, type ReplayResult, type Town, type World } from '@genesis/cosmos'
 import type { CallName, Calls, WorldCard } from '@genesis/host'
 import type { Shell } from '../app.tsx'
-import { Dialog, count, when } from '../parts.tsx'
+import { Back, Dialog, count, when } from '../parts.tsx'
 import { Scene } from './scene.tsx'
 
 const clock = (step: number) => { const s = step % DAY; return `${String(Math.floor(s / 4)).padStart(2, '0')}:${String(s % 4 * 15).padStart(2, '0')}` }
@@ -104,7 +104,7 @@ function WorldView({ shell, worldId }: { shell: Shell; worldId: string }) {
   const nextDay = DAY - town.step % DAY
   return (
     <section class="apps">
-      <div class="heading"><h1>{w.name}</h1><button type="button" onClick={() => go({ worldId: null })}>All towns</button></div>
+      <Back to="All towns" title={w.name} onClick={() => go({ worldId: null })} />
       {old && <p class="banner">This town was made with earlier rules. You can look at it, but it cannot go on.</p>}
       {away && <p class="lead" role="status">While you were away the town lived {lived(away.steps)}.{away.skipped > 0 && ` It was due ${lived(away.skipped)} more, which was skipped: a town left alone lives at most one day.`} <button type="button" class="link" onClick={() => setAway(null)}>Hide</button></p>}
       <div class="town">

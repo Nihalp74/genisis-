@@ -16,7 +16,7 @@ const PATHS: Record<string, string> = {
   apps: 'M5 5h5.500v5.500H5zM13.500 5H19v5.500h-5.500zM5 13.500h5.500V19H5zM16.250 13.500v5.500M13.500 16.250H19',
   forge: 'M4.500 8h11.500c0 0 .5 3 3.500 3v1c-5 0-6 3-6 3l1.500 4H7.500l1.500-4C7 14 4.500 12.500 4.500 8Z',
   cosmos: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM5.500 16.500C3 19 3.500 20.500 6.500 19.500 11 18 18 11 19.500 6.500c1-3-.5-3.500-3-1',
-  close: 'M7 7l10 10M17 7 7 17', check: 'M6 12.500l4 4 8-9', more: 'M6 12h.01M12 12h.01M18 12h.01',
+  close: 'M7 7l10 10M17 7 7 17', plus: 'M12 5.500v13M5.500 12h13', down: 'M7 10l5 5 5-5', sheet: 'M7 4.500h10v15H7zM10 9h4M10 12.500h4', check: 'M6 12.500l4 4 8-9', more: 'M6 12h.01M12 12h.01M18 12h.01',
 }
 export const Icon = ({ name }: { name: string }) => (
   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" data-icon={name}><path d={PATHS[name] ?? ''} /></svg>
@@ -27,12 +27,17 @@ export function Beads({ progress: { done, total, stage } }: { progress: Progress
   const words = total === 0 ? (stage === 'planned' ? 'Plan waiting for you' : 'Not planned yet') : stage === 'complete' ? `All ${total} tasks done` : `${done} of ${total} done`
   return (
     <span class="beads">
-      {total > 0 && total <= 12 && <span class="thread" aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} class={i < done ? 'lit' : ''} />)}</span>}
+      {total > 0 && total <= 12 && <span class="thread" aria-hidden="true" style={{ '--lit': `${total < 2 ? done * 100 : Math.max(0, done - 1) / (total - 1) * 100}%` }}>{Array.from({ length: total }, (_, i) => <i key={i} class={i < done ? 'lit' : ''} />)}</span>}
       {total > 12 && <progress value={done} max={total} aria-hidden="true" />}
       <span>{words}</span>
     </span>
   )
 }
+
+/** A title with a way back to the list it was opened from. */
+export const Back = ({ to, title, onClick, children }: { to: string; title: string; onClick(): void; children?: ComponentChildren }) => (
+  <div class="heading back"><button type="button" class="icon-button" aria-label={to} title={to} onClick={onClick}><Icon name="left" /></button><h1>{title}</h1>{children}</div>
+)
 
 export const STATUS: Record<TaskStatus, string> = { todo: 'To do', doing: 'Doing', done: 'Done' }
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -44,6 +49,7 @@ export function Dialog({ title, onClose, children, side }: { title: string; onCl
   return (
     <dialog ref={ref} class={side ? 'side' : ''} aria-label={title} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => { if (e.target === ref.current) onClose() }}>
       <div class="dialog-body">
+        {side && <span class="grip" aria-hidden="true" />}
         <button type="button" class="icon-button dialog-close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
         {children}
       </div>

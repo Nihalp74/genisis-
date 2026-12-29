@@ -16,7 +16,7 @@ import { Forge } from './views/forge.tsx'
 import { Cosmos } from './views/cosmos.tsx'
 import { WorkspaceView } from './views/workspace.tsx'
 
-import { Divider, PaneBar, useWide } from './panes.tsx'
+import { Divider, PaneBar, usePhone, useWide } from './panes.tsx'
 
 export interface Shell {
   client: Client; workspace: Workspace; workspaces: Workspace[]
@@ -62,17 +62,19 @@ export function App({ client }: { client: Client }) {
   const [offline, setOffline] = useState(false)
   const [busy, setBusy] = useState(false)
   const [account, setAccount] = useState<AuthStatus | null>(client.auth ? null : { state: 'signed-in' })
-  const wide = useWide()
+  const wide = useWide(), phone = usePhone()
   const [fatal, setFatal] = useState('')
   const live = useRef({ profile, capsule, unsaved: false })
   live.current.profile = profile
   const lost = useRef(async () => {})
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const noticed = useRef(0)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const say = useCallback((text: string, bad = false) => {
     clearTimeout(noticeTimer.current)
     setNotice({ text, bad })
+    noticed.current = Date.now()
     noticeTimer.current = setTimeout(() => setNotice(null), bad ? 9000 : 4500)
   }, [])
 
@@ -94,7 +96,11 @@ export function App({ client }: { client: Client }) {
     live.current.unsaved = true
     setCapsule(c)
     if (patch.app && fromHash() !== patch.app) location.hash = patch.app
-    if (patch.app) scrollTo(0, 0)
+    if (patch.app) {
+      scrollTo(0, 0)
+      // A message about the last screen does not follow to the next, unless it is about the step that led here.
+      if (Date.now() - noticed.current > 1000) setNotice(n => (n?.bad ? n : null))
+    }
     clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => void flush(), 200)
   }, [flush])
@@ -252,6 +258,9 @@ export function App({ client }: { client: Client }) {
 
   const { app, beside } = capsule
   const second = shell.split ? beside : null
+  const dock = phone ? DOCK.filter(d => !MORE.has(d.app)) : DOCK
+  const owner = (a: AppName) => a === 'collect' ? 'home' : phone && MORE.has(a) ? 'apps' : a
+  const at = dock.findIndex(d => d.app === owner(app))
   const scoped = SCOPED.includes(app) || SCOPED.includes(second)
   const view = (which: AppName, s: Shell) => SCOPED.includes(which) && !wanted ? <NoProject shell={s} /> : SCOPED.includes(which) && !s.project ? <p class="quiet" aria-busy="true">Opening the project…</p>
     : which === 'home' ? <Home shell={s} /> : which === 'collect' ? <Collect shell={s} />
@@ -267,8 +276,10 @@ export function App({ client }: { client: Client }) {
     <div class={`shell${second ? ' split' : ''}`}>
       <a class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById('content')?.focus() }}>Skip to content</a>
       <nav class="dock" aria-label="Apps">
-        {DOCK.map(d => (
-          <button key={d.app} type="button" class={MORE.has(d.app) ? 'wide' : undefined} aria-current={[app, second].some(a => a === d.app || (a === 'collect' && d.app === 'home') || (!wide && d.app === 'apps' && a !== null && MORE.has(a))) ? 'page' : undefined} onClick={() => go({ app: d.app, ...(d.app === app && { installId: null, draftId: null, worldId: null }) })}>
+        <p class="brand" aria-hidden="true"><b>Genesis</b><span>{profile!.name}</span></p>
+        <span class="marker" aria-hidden="true" style={{ '--at': at, '--of': dock.length }} />
+        {dock.map(d => (
+          <button key={d.app} type="button" title={phone ? undefined : d.name} aria-current={[app, second].some(a => a !== null && owner(a) === d.app) ? 'page' : undefined} onClick={() => go({ app: d.app, ...(d.app === app && { installId: null, draftId: null, worldId: null }) })}>
             <Icon name={d.app} /><span>{d.name}</span>
           </button>
         ))}
@@ -278,10 +289,10 @@ export function App({ client }: { client: Client }) {
         {(wide || scoped) && cards.length > 0 && (
           <header class="context">
             {scoped && cards.length > 0 && <label class="picker"><span class="sr">Project</span>
-              <select value={wanted ?? ''} onChange={e => go({ projectId: e.currentTarget.value || null, taskId: null })}>
+              <select title={shell.project?.title} value={wanted ?? ''} onChange={e => go({ projectId: e.currentTarget.value || null, taskId: null })}>
                 <option value="" disabled>Choose a project</option>
                 {cards.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
-              </select>
+              </select><Icon name="down" />
             </label>}
             {scoped && shell.project && <Beads progress={shell.project.progress} />}
             {wide && cards.length > 0 && <label class="beside">Open beside
@@ -315,6 +326,7 @@ function NoProject({ shell }: { shell: Shell }) {
   const none = shell.cards.length === 0
   return (
     <section class="empty">
+      <Icon name="atlas" />
       <h1>{none ? 'No project yet' : 'Choose a project'}</h1>
       <p>{none ? 'A project begins with a conversation. Collect one and it will show up here.' : 'Pick one from the list above to continue.'}</p>
       {none && <button type="button" class="primary" onClick={() => shell.go({ app: 'collect' })}>Collect a conversation</button>}

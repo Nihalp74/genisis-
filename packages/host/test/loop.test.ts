@@ -40,6 +40,9 @@ for (const engine of ['memory', 'sqlite'] as const) {
       for (const t of v.traces) assert.ok(t.source && t.plan && t.source.passage.text.includes(t.plan.item.quote), 'every task traces to the words it came from')
 
       await ask(h, p, 'task.move', { projectId, taskId: taskIds[0]!, version: 1, status: 'done' })
+      await ask(h, p, 'task.move', { projectId, taskId: taskIds[2]!, version: 1, status: 'doing' })
+      assert.equal((await ask(h, p, 'projects.list', {}))[0]!.next, v.tasks[2]!.data.title, 'a started task comes next')
+      await ask(h, p, 'task.move', { projectId, taskId: taskIds[2]!, version: 2, status: 'todo' })
       const capsule = { app: 'board' as const, beside: null, split: 50, view: 'kanban' as const, projectId, taskId: taskIds[1]!, installId: null, draftId: null, worldId: null, draft: { title: '', text: 'half a thought' } }
       await ask(h, p, 'capsule.save', capsule)
 

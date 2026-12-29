@@ -82,6 +82,7 @@ test('only approved points change the plan, and clashes are refused whole', asyn
   await ask('review.offline', { projectId, planId })
   await ask('review.import', { projectId, planId, author: 'Reviewer two', text: '```json\n{"findings":[{"task":"T1","verdict":"change","title":"Build vowel cards","source":1,"reason":"Shorter"},{"task":"T2","verdict":"agree"},{"task":null,"verdict":"add","title":"Ask grandmother","source":3,"reason":"Missing"}]}\n```' })
   let [checks, two] = (await open()).reviews
+  assert.deepEqual([checks!.data.author, two!.data.author], ['Offline checks', 'Reviewer two'], 'in the order they were made, even within one millisecond')
   const [f1, , f3] = two!.data.findings
   await ask('review.settle', { projectId, reviewId: two!.id, version: 1, planVersion: 1, approve: [f1!.id, f3!.id], dismiss: [] })
   const drop = checks!.data.findings
@@ -151,4 +152,19 @@ test('a removed task leaves the board and can come back', async () => {
   await ask('task.return', { projectId, taskId })
   v = await ask('project.open', { projectId })
   assert.deepEqual([v.tasks.length, v.removed.length], [1, 0])
+})
+
+test('two apps come back as they were arranged, and a view saved before 0.4.0 still opens', async () => {
+  const { ask } = await setUp()
+  const { projectId } = await ask('note.add', { title: 'N', text: 'One line' })
+  const old = { app: 'board', view: 'list', projectId, taskId: null, draft: { title: '', text: '' } }
+  await ask('capsule.save', old as never)
+  assert.deepEqual(await ask('capsule.get', {}), { ...old, beside: null, split: 50 })
+  await ask('capsule.save', { ...old, app: 'board', view: 'list', beside: 'atlas', split: 62 })
+  const now = await ask('capsule.get', {})
+  assert.deepEqual([now.app, now.beside, now.split], ['board', 'atlas', 62])
+  await ask('capsule.save', { ...now, beside: 'board' })
+  assert.equal((await ask('capsule.get', {})).beside, null, 'one app cannot be open twice')
+  await assert.rejects(ask('capsule.save', { ...now, split: 95 }), { code: 'invalid' })
+  await assert.rejects(ask('capsule.save', { ...now, beside: 'nothing' as never }), { code: 'invalid' })
 })

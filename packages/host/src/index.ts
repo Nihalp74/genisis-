@@ -22,14 +22,19 @@ export interface BackupInfo { id: string; madeAt: string; bytes: number }
 export interface Workspace extends Profile, Grant {}
 
 /** What the interface needs to put a person back where they were. Holds ids and view choices, never content rights or secrets. */
+export const APPS = ['home', 'collect', 'hero', 'board', 'atlas', 'copies', 'workspace'] as const
+export type AppName = (typeof APPS)[number]
 export interface Capsule {
-  app: 'home' | 'collect' | 'hero' | 'board' | 'atlas' | 'copies' | 'workspace'
+  app: AppName
+  /** A second app open next to the first, and how much of the width the first one takes. */
+  beside: AppName | null
+  split: number
   view: 'list' | 'kanban' | 'history' | 'pulse'
   projectId: string | null
   taskId: string | null
   draft: { title: string; text: string }
 }
-export const EMPTY_CAPSULE: Capsule = { app: 'home', view: 'list', projectId: null, taskId: null, draft: { title: '', text: '' } }
+export const EMPTY_CAPSULE: Capsule = { app: 'home', beside: null, split: 50, view: 'list', projectId: null, taskId: null, draft: { title: '', text: '' } }
 
 export interface ProjectCard { id: string; title: string; progress: k.Progress; updatedAt: string; sample: boolean }
 export interface ProjectView {
@@ -324,7 +329,7 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
       try { c = readCapsule(rec(saved, 'Capsule')) } catch { return EMPTY_CAPSULE }
       // Check again what the ids point at: the project or task may be gone since the capsule was saved.
       const s = c.projectId ? await loadState(store, c.projectId) : null
-      if (!s) return { ...c, projectId: null, taskId: null, app: c.projectId && c.app !== 'copies' && c.app !== 'workspace' ? 'home' : c.app }
+      if (!s) return { ...c, projectId: null, taskId: null, beside: null, app: c.projectId && c.app !== 'copies' && c.app !== 'workspace' ? 'home' : c.app }
       return c.taskId && s.objects.get(c.taskId)?.kind !== 'task' ? { ...c, taskId: null } : c
     },
     async 'capsule.save'(x, a) { const { store } = x; await store.setMeta(`capsule:${x.who.id}`, readCapsule(a)); return null },
@@ -365,8 +370,13 @@ export function createHost(registry: ProfileRegistry, version: string, options: 
 
 function readCapsule(r: Record<string, unknown>): Capsule {
   const d = rec(r.draft, 'Draft')
+  const app = oneOf(r.app, APPS, 'App')
+  // Views saved before 0.4.0 hold one app only.
+  const beside = r.beside === undefined || r.beside === null ? null : oneOf(r.beside, APPS, 'Second app')
+  const split = r.split === undefined ? 50 : r.split
+  if (typeof split !== 'number' || !(split >= 30 && split <= 70)) throw new GenesisError('invalid', 'The split must be between 30 and 70.')
   return {
-    app: oneOf(r.app, ['home', 'collect', 'hero', 'board', 'atlas', 'copies', 'workspace'] as const, 'App'),
+    app, beside: beside === app ? null : beside, split: Math.round(split),
     view: oneOf(r.view, ['list', 'kanban', 'history', 'pulse'] as const, 'View'),
     projectId: r.projectId === null ? null : checkId(r.projectId, 'Project'),
     taskId: r.taskId === null ? null : checkId(r.taskId, 'Task'),

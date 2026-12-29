@@ -1,5 +1,6 @@
 import type { Progress } from '@genesis/kernel'
-import type { AppName, Shell } from '../app.tsx'
+import type { AppName } from '@genesis/host'
+import type { Shell } from '../app.tsx'
 import { Beads, when } from '../parts.tsx'
 
 const NEXT: Record<Progress['stage'], { app: AppName; label: string }> = {

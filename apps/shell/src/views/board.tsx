@@ -11,6 +11,11 @@ export function Board({ shell }: { shell: Shell }) {
   const p = project!
   const [settings, setSettings] = useState(false)
   const task = p.tasks.find(t => t.id === capsule.taskId)
+  // Next to another app, choosing a task there marks it here. Its details open only from this board.
+  const [opened, setOpened] = useState(false)
+  const show = (id: string) => { setOpened(true); go({ taskId: id }) }
+  const close = () => { setOpened(false); if (!shell.split) go({ taskId: null }) }
+  useEffect(() => { if (shell.split) document.querySelector('[data-chosen]')?.scrollIntoView({ block: 'nearest' }) }, [shell.split, capsule.taskId])
   const traces = new Map(p.traces.map(t => [t.taskId, t]))
   return (
     <section>
@@ -21,11 +26,11 @@ export function Board({ shell }: { shell: Shell }) {
       </div>
       {capsule.view === 'history' ? <History shell={shell} /> : capsule.view === 'pulse' ? <Pulse shell={shell} /> : <>
         {p.tasks.length === 0 && <p class="lead">No tasks yet. <button type="button" class="link" onClick={() => go({ app: 'hero' })}>{p.plans.length ? 'Review the plan in HERO' : 'Make a plan in HERO'}</button> or add one below.</p>}
-        {p.tasks.length > 0 && (capsule.view === 'list' ? <List shell={shell} traces={traces} /> : <Kanban shell={shell} traces={traces} />)}
+        {p.tasks.length > 0 && (capsule.view === 'list' ? <List shell={shell} traces={traces} show={show} /> : <Kanban shell={shell} traces={traces} show={show} />)}
         {shell.canWrite && <AddTask shell={shell} />}
         {p.removed.length > 0 && <details class="more"><summary>Removed tasks ({p.removed.length})</summary><ul class="rows">{p.removed.map(t => <li key={t.id}><span>{t.data.title}</span><button type="button" disabled={shell.busy || shell.offline || !shell.canWrite} aria-label={`Bring back ${t.data.title}`} onClick={() => shell.act('task.return', { projectId: p.id, taskId: t.id }, 'Task brought back.')}>Bring back</button></li>)}</ul></details>}
       </>}
-      {task && <TaskPanel key={task.id} shell={shell} task={task} trace={traces.get(task.id)} />}
+      {task && (opened || !shell.split) && <TaskPanel key={task.id} shell={shell} close={close} task={task} trace={traces.get(task.id)} />}
       {settings && <Settings shell={shell} onClose={() => setSettings(false)} />}
     </section>
   )
@@ -33,13 +38,13 @@ export function Board({ shell }: { shell: Shell }) {
 
 const Origin = ({ trace }: { trace: Trace | undefined }) => <span class="origin">{trace?.source ? <><b>{trace.source.passage.speaker ?? trace.source.title}</b> {trace.plan?.item.quote || trace.source.passage.text}</> : trace?.plan ? 'From a plan, with no message named' : 'Added by hand'}</span>
 
-function List({ shell, traces }: { shell: Shell; traces: Map<string, Trace> }) {
+function List({ shell, traces, show }: { shell: Shell; traces: Map<string, Trace>; show(id: string): void }) {
   return (
     <ul class="list">
       {shell.project!.tasks.map(t => (
-        <li key={t.id} data-status={t.data.status}>
+        <li key={t.id} data-status={t.data.status} data-chosen={shell.split && shell.capsule.taskId === t.id ? '' : undefined}>
           <button type="button" class="tick" disabled={shell.busy || shell.offline || !shell.canWrite} aria-label={t.data.status === 'done' ? `Reopen ${t.data.title}` : `Mark ${t.data.title} done`} onClick={() => move(shell, t, t.data.status === 'done' ? 'todo' : 'done')}><Icon name="check" /></button>
-          <button type="button" class="open" onClick={() => shell.go({ taskId: t.id })}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} /></button>
+          <button type="button" class="open" onClick={() => show(t.id)}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} /></button>
           <span class="state">{STATUS[t.data.status]}</span>
         </li>
       ))}
@@ -47,7 +52,7 @@ function List({ shell, traces }: { shell: Shell; traces: Map<string, Trace> }) {
   )
 }
 
-function Kanban({ shell, traces }: { shell: Shell; traces: Map<string, Trace> }) {
+function Kanban({ shell, traces, show }: { shell: Shell; traces: Map<string, Trace>; show(id: string): void }) {
   const [over, setOver] = useState<TaskStatus | null>(null)
   const tasks = shell.project!.tasks
   const off = shell.busy || shell.offline || !shell.canWrite
@@ -61,8 +66,8 @@ function Kanban({ shell, traces }: { shell: Shell; traces: Map<string, Trace> })
             onDrop={e => { e.preventDefault(); setOver(null); const t = tasks.find(x => x.id === e.dataTransfer?.getData('text/plain')); if (t && !off) void move(shell, t, s) }}>
             <h2>{STATUS[s]} <span>{mine.length}</span></h2>
             {mine.map(t => (
-              <article key={t.id} draggable={!off} onDragStart={e => e.dataTransfer?.setData('text/plain', t.id)}>
-                <button type="button" class="open" onClick={() => shell.go({ taskId: t.id })}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} /></button>
+              <article key={t.id} data-chosen={shell.split && shell.capsule.taskId === t.id ? '' : undefined} draggable={!off} onDragStart={e => e.dataTransfer?.setData('text/plain', t.id)}>
+                <button type="button" class="open" onClick={() => show(t.id)}><span class="title">{t.data.title}</span><Origin trace={traces.get(t.id)} /></button>
                 <p class="moves">{TASK_STATUSES.filter(x => x !== s).map(x => <button key={x} type="button" disabled={off} aria-label={`Move ${t.data.title} to ${STATUS[x]}`} onClick={() => move(shell, t, x)}>{STATUS[x]}</button>)}</p>
               </article>
             ))}
@@ -83,10 +88,9 @@ function AddTask({ shell }: { shell: Shell }) {
   )
 }
 
-function TaskPanel({ shell, task, trace }: { shell: Shell; task: TaskObject; trace: Trace | undefined }) {
+function TaskPanel({ shell, close, task, trace }: { shell: Shell; close(): void; task: TaskObject; trace: Trace | undefined }) {
   const [title, setTitle] = useState(task.data.title)
   useEffect(() => setTitle(task.data.title), [task.data.title])
-  const close = () => shell.go({ taskId: null })
   const off = shell.busy || shell.offline || !shell.canWrite
   const changed = title.trim() !== task.data.title
   return (
@@ -100,7 +104,7 @@ function TaskPanel({ shell, task, trace }: { shell: Shell; task: TaskObject; tra
       {trace?.source ? <>
         <blockquote class="source">{trace.source.passage.speaker && <b>{trace.source.passage.speaker}</b>} {trace.source.passage.text}</blockquote>
         <p class="quiet">{trace.source.kind === 'note' ? 'Line' : 'Message'} {trace.source.position} of “{trace.source.title}”{trace.source.passage.sentAt && `, sent ${trace.source.passage.sentAt}`}. {trace.source.gone && 'The note has changed since, and these words are no longer in it. '}{trace.plan && `${trace.plan.item.reason.replace(/\.$/, '')}.`}</p>
-        <button type="button" onClick={() => shell.go({ app: 'atlas' })}>Show in Atlas</button>
+        <button type="button" onClick={() => { if (shell.split) close(); shell.go({ app: 'atlas' }) }}>Show in Atlas</button>
       </> : <p>{trace?.plan ? 'It was in a plan you accepted, but the plan named no message.' : 'You added this one by hand.'}</p>}
       {trace && trace.links.length > 0 && <><h2>Also tied to</h2>{trace.links.map(l => <blockquote key={l.passage.id} class="source"><b>{l.passage.speaker ?? l.title}</b> {l.passage.text}</blockquote>)}</>}
       <button type="button" class="link" disabled={off} onClick={async () => { if (await shell.act('task.remove', { projectId: task.projectId, taskId: task.id, version: task.version }, 'Task removed. You can bring it back from the board.') !== undefined) close() }}>Remove this task</button>

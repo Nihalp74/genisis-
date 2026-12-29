@@ -103,13 +103,18 @@ export const projectOf = (s: ProjectState): ProjectObject => {
   const p = s.objects.get(s.id)
   return p?.kind === 'project' ? p : corrupt('The project record is missing.')
 }
-export const conversationsOf = (s: ProjectState): ConversationObject[] => ofKind(s, 'conversation').sort((a, b) => a.createdAt.localeCompare(b.createdAt) || byId(a, b))
-export const plansOf = (s: ProjectState): PlanObject[] => ofKind(s, 'plan').sort((a, b) => a.createdAt.localeCompare(b.createdAt) || byId(a, b))
+/** The order things were made in, read from the history. Clocks can tie, or be set back. */
+function asMade(s: ProjectState): (a: GenesisObject, b: GenesisObject) => number {
+  const at = new Map<string, number>()
+  for (const e of s.events) for (const c of e.changes) if (c.op === 'put' && c.object.version === 1) at.set(c.object.id, at.size)
+  return (a, b) => at.get(a.id)! - at.get(b.id)!
+}
+export const conversationsOf = (s: ProjectState): ConversationObject[] => ofKind(s, 'conversation').sort(asMade(s))
+export const plansOf = (s: ProjectState): PlanObject[] => ofKind(s, 'plan').sort(asMade(s))
 const byOrder = (a: TaskObject, b: TaskObject) => a.data.order - b.data.order || byId(a, b)
 export const allTasksOf = (s: ProjectState): TaskObject[] => ofKind(s, 'task').sort(byOrder)
 export const tasksOf = (s: ProjectState): TaskObject[] => allTasksOf(s).filter(t => !t.data.removed)
-const byTime = (a: GenesisObject, b: GenesisObject) => a.createdAt.localeCompare(b.createdAt) || byId(a, b)
-export const notesOf = (s: ProjectState): NoteObject[] => ofKind(s, 'note').sort(byTime)
-export const reviewsOf = (s: ProjectState): ReviewObject[] => ofKind(s, 'review').sort(byTime)
-export const rulesOf = (s: ProjectState): RuleObject[] => ofKind(s, 'rule').filter(r => !r.data.removed).sort(byTime)
-export const runsOf = (s: ProjectState): RunObject[] => ofKind(s, 'run').sort(byTime)
+export const notesOf = (s: ProjectState): NoteObject[] => ofKind(s, 'note').sort(asMade(s))
+export const reviewsOf = (s: ProjectState): ReviewObject[] => ofKind(s, 'review').sort(asMade(s))
+export const rulesOf = (s: ProjectState): RuleObject[] => ofKind(s, 'rule').filter(r => !r.data.removed).sort(asMade(s))
+export const runsOf = (s: ProjectState): RunObject[] => ofKind(s, 'run').sort(asMade(s))

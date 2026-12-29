@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { GenesisError } from '@genesis/contracts'
-import { EMPTY_CAPSULE, type CallName, type Calls, type Capsule, type ProjectCard, type ProjectView, type Workspace } from '@genesis/host'
+import { APPS, EMPTY_CAPSULE, type AppName, type CallName, type Calls, type Capsule, type ProjectCard, type ProjectView, type Workspace } from '@genesis/host'
 import { allows } from '@genesis/identity'
 import type { AuthStatus, Client } from './client.ts'
 import { Icon, Beads } from './parts.tsx'
@@ -13,7 +13,8 @@ import { Copies } from './views/copies.tsx'
 import { SignIn } from './views/signin.tsx'
 import { WorkspaceView } from './views/workspace.tsx'
 
-export type AppName = Capsule['app']
+import { Divider, PaneBar, useWide } from './panes.tsx'
+
 export interface Shell {
   client: Client; workspace: Workspace; workspaces: Workspace[]
   /** The signed-in name. Empty in the browser edition. */
@@ -32,12 +33,15 @@ export interface Shell {
   actAndLeave<N extends CallName>(name: N, args: Calls[N][0]): Promise<boolean>
   signOut(): Promise<void>
   busy: boolean; offline: boolean
+  /** Two apps are on screen, so what one shows can be seen from the other. */
+  split: boolean
 }
 
 const DOCK: { app: AppName; name: string }[] = [
   { app: 'home', name: 'Home' }, { app: 'hero', name: 'HERO' }, { app: 'board', name: 'Board' }, { app: 'atlas', name: 'Atlas' }, { app: 'copies', name: 'Copies' }, { app: 'workspace', name: 'Workspace' },
 ]
-const APPS: AppName[] = ['home', 'collect', 'hero', 'board', 'atlas', 'copies', 'workspace']
+const NAMES = Object.fromEntries([...DOCK.map(d => [d.app, d.name]), ['collect', 'Collect']]) as Record<AppName, string>
+const SCOPED: (AppName | null)[] = ['hero', 'board', 'atlas']
 const fromHash = (): AppName | null => { const h = location.hash.slice(1) as AppName; return APPS.includes(h) ? h : null }
 const REMEMBER = 'genesis.profile' // the key 0.1.0 used, kept so an update opens the same workspace
 const remembered = () => { try { return localStorage.getItem(REMEMBER) } catch { return null } }
@@ -53,6 +57,7 @@ export function App({ client }: { client: Client }) {
   const [offline, setOffline] = useState(false)
   const [busy, setBusy] = useState(false)
   const [account, setAccount] = useState<AuthStatus | null>(client.auth ? null : { state: 'signed-in' })
+  const wide = useWide()
   const [fatal, setFatal] = useState('')
   const live = useRef({ profile, capsule, unsaved: false })
   live.current.profile = profile
@@ -77,6 +82,9 @@ export function App({ client }: { client: Client }) {
   const go = useCallback((ask: Partial<Capsule> | ((now: Capsule) => Partial<Capsule>)) => {
     const patch = typeof ask === 'function' ? ask(live.current.capsule) : ask
     const c = { ...live.current.capsule, ...patch }
+    // Choosing the app that is already open next to this one trades their places.
+    if (c.beside === c.app) c.beside = patch.beside === undefined ? live.current.capsule.app : null
+    if (c.beside === c.app) c.beside = null
     live.current.capsule = c
     live.current.unsaved = true
     setCapsule(c)
@@ -97,7 +105,7 @@ export function App({ client }: { client: Client }) {
 
   const enter = useCallback(async (p: Workspace, at: AppName | null) => {
     const saved = await client.ask(p.id, 'capsule.get', {})
-    const c = { ...saved, app: at ?? saved.app }
+    const c = { ...saved, app: at ?? saved.app, beside: at && at === saved.beside ? saved.app : saved.beside }
     live.current.profile = p
     live.current.capsule = c
     live.current.unsaved = false
@@ -230,42 +238,67 @@ export function App({ client }: { client: Client }) {
     start().catch(fail)
   }
 
-  const shell = useMemo<Shell | null>(() => profile && { client, workspace: profile, workspaces: profiles, me: account?.name ?? '', canWrite: allows(profile, 'write'), canExport: allows(profile, 'export'), fail, reload, actAndLeave, signOut, cards, project: project?.id === wanted ? project : null, capsule, go, act, say, switchTo, busy, offline },
-    [client, profile, profiles, account, fail, reload, actAndLeave, signOut, cards, project, wanted, capsule, go, act, say, switchTo, busy, offline])
+  const shell = useMemo<Shell | null>(() => profile && { client, workspace: profile, workspaces: profiles, me: account?.name ?? '', canWrite: allows(profile, 'write'), canExport: allows(profile, 'export'), fail, reload, actAndLeave, signOut, cards, project: project?.id === wanted ? project : null, capsule, go, act, say, switchTo, busy, offline, split: wide && capsule.beside !== null },
+    [wide, client, profile, profiles, account, fail, reload, actAndLeave, signOut, cards, project, wanted, capsule, go, act, say, switchTo, busy, offline])
 
   if (fatal) return <main class="fail"><h1>Genesis could not open</h1><p>{fatal}</p></main>
   if (account && account.state !== 'signed-in' && !offline) return <SignIn key={account.state} client={client} first={account.state === 'setup'} onDone={signedIn} />
   if (!shell) return <main class="fail" aria-busy="true"><h1>{offline ? 'Genesis is not running' : 'Opening Genesis'}</h1>{offline && <p>Start Genesis again on this computer. This page will continue by itself.</p>}</main>
 
-  const app = capsule.app
-  const scoped = app === 'hero' || app === 'board' || app === 'atlas'
+  const { app, beside } = capsule
+  const second = shell.split ? beside : null
+  const scoped = SCOPED.includes(app) || SCOPED.includes(second)
+  const view = (which: AppName, s: Shell) => SCOPED.includes(which) && !wanted ? <NoProject shell={s} /> : SCOPED.includes(which) && !s.project ? <p class="quiet" aria-busy="true">Opening the project…</p>
+    : which === 'home' ? <Home shell={s} /> : which === 'collect' ? <Collect shell={s} />
+      : which === 'hero' ? <Hero key={`${profile!.id}${wanted}`} shell={s} /> : which === 'board' ? <Board shell={s} />
+        : which === 'atlas' ? <Atlas shell={s} /> : which === 'copies' ? <Copies key={profile!.id} shell={s} /> : <WorkspaceView key={profile!.id} shell={s} />
+  /** Inside a pane, opening an app replaces that pane, unless the other pane already shows it. */
+  const inPane = (mine: 'app' | 'beside'): Shell => ({ ...shell, go: ask => go(now => {
+    const { app: to, ...rest } = typeof ask === 'function' ? ask(now) : ask
+    return to && to !== now.app && to !== now.beside ? { ...rest, [mine]: to } : rest
+  }) })
+  const swap = () => go(now => ({ app: now.beside!, beside: now.app, split: 100 - now.split }))
   return (
-    <div class="shell">
+    <div class={`shell${second ? ' split' : ''}`}>
       <a class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById('content')?.focus() }}>Skip to content</a>
       <nav class="dock" aria-label="Apps">
         {DOCK.map(d => (
-          <button key={d.app} type="button" aria-current={app === d.app || (app === 'collect' && d.app === 'home') ? 'page' : undefined} onClick={() => go({ app: d.app })}>
+          <button key={d.app} type="button" aria-current={[app, second].some(a => a === d.app || (a === 'collect' && d.app === 'home')) ? 'page' : undefined} onClick={() => go({ app: d.app })}>
             <Icon name={d.app} /><span>{d.name}</span>
           </button>
         ))}
       </nav>
       <main id="content" tabIndex={-1} data-app={app}>
         {offline && <p class="banner" role="alert"><strong>Genesis stopped.</strong> Start it again on this computer. What you typed is still here, and this page will reconnect by itself.</p>}
-        {scoped && cards.length > 0 && (
+        {(wide || scoped) && cards.length > 0 && (
           <header class="context">
-            <label class="picker"><span class="sr">Project</span>
+            {scoped && cards.length > 0 && <label class="picker"><span class="sr">Project</span>
               <select value={wanted ?? ''} onChange={e => go({ projectId: e.currentTarget.value || null, taskId: null })}>
                 <option value="" disabled>Choose a project</option>
                 {cards.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>
-            </label>
-            {shell.project && <Beads progress={shell.project.progress} />}
+            </label>}
+            {scoped && shell.project && <Beads progress={shell.project.progress} />}
+            {wide && cards.length > 0 && <label class="beside">Open beside
+              <select value={beside ?? ''} onChange={e => go({ beside: (e.currentTarget.value || null) as AppName | null })}>
+                <option value="">One app only</option>
+                {DOCK.filter(d => d.app !== app).map(d => <option key={d.app} value={d.app}>{d.name}</option>)}
+                {beside === 'collect' && <option value="collect">Collect</option>}
+              </select>
+            </label>}
           </header>
         )}
-        {scoped && !wanted ? <NoProject shell={shell} /> : scoped && !shell.project ? <p class="quiet" aria-busy="true">Opening the project…</p>
-          : app === 'home' ? <Home shell={shell} /> : app === 'collect' ? <Collect shell={shell} />
-            : app === 'hero' ? <Hero key={`${profile!.id}${wanted}`} shell={shell} /> : app === 'board' ? <Board shell={shell} />
-              : app === 'atlas' ? <Atlas shell={shell} /> : app === 'copies' ? <Copies key={profile!.id} shell={shell} /> : <WorkspaceView key={profile!.id} shell={shell} />}
+        <div class="panes" style={second ? { gridTemplateColumns: `minmax(0, ${capsule.split}fr) 16px minmax(0, ${100 - capsule.split}fr)` } : undefined}>
+          <div class="pane" key={app} role={second ? 'region' : undefined} aria-label={second ? NAMES[app] : undefined}>
+            {second && <PaneBar name={NAMES[app]} side="right" onMove={swap} onClose={() => go({ app: second, beside: null })} />}
+            {view(app, second ? inPane('app') : shell)}
+          </div>
+          {second && <Divider split={capsule.split} onChange={split => go({ split })} />}
+          {second && <div class="pane" key={second} role="region" aria-label={NAMES[second]}>
+            <PaneBar name={NAMES[second]} side="left" onMove={swap} onClose={() => go({ beside: null })} />
+            {view(second, inPane('beside'))}
+          </div>}
+        </div>
         <footer class="foot">Genesis {client.version}, workspace “{profile!.name}”.{!shell.canWrite && ' You can read here but not change anything.'} {client.edition === 'server' ? 'Your work is stored on this computer.' : 'Your work is stored in this browser only.'}</footer>
       </main>
       <div class="notices" role="status">{notice && <p class={notice.bad ? 'notice bad' : 'notice'}>{notice.text}<button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}><Icon name="close" /></button></p>}</div>

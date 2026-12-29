@@ -2,6 +2,15 @@
 
 Every change to the software gets a new version here, in `package.json` and on screen.
 
+## 0.4.0
+
+29 December 2026. Two apps side by side.
+
+- On a wide window, open a second app beside the first, trade their places, and change their widths by dragging or with the arrow keys. The arrangement comes back after a restart.
+- Choosing a task in Atlas marks it on the board next to it, and the other way round.
+- Each app fits the space it has, not only the size of the window.
+- Fixed: plans, notes and reviews made within the same millisecond could be listed in the wrong order.
+
 ## 0.3.0
 
 29 December 2026. Notes, plan reviews and Pulse.
